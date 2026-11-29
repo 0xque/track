@@ -2,88 +2,127 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useRef } from "react";
-import { LogOut, Search } from "lucide-react";
+import { useRef, useState } from "react";
+import { ArrowLeft, CalendarDays, History, LogOut, Menu, Moon, Search, Sun, Timer, Users } from "lucide-react";
 import { logoutAction } from "@/app/actions";
+import { Wordmark } from "@/components/brand/wordmark";
+import { PageMotion } from "@/components/motion/page-motion";
 import { LockInMiniPlayer } from "@/components/track/lock-in-mini-player";
 import { CommandPalette } from "@/components/track/command-palette";
 import { NavGroupSection, useCollapsedGroups } from "@/components/track/nav-group";
-import { Wordmark } from "@/components/brand/wordmark";
-import { PageMotion } from "@/components/motion/page-motion";
-import { COMMAND_CENTER, NAV_GROUPS, isNavActive } from "@/lib/nav";
-import { useNavRail } from "@/lib/motion/use-nav-rail";
+import { COMMAND_CENTER, NAV_GROUPS, NAV_LINKS, isNavActive } from "@/lib/nav";
+import { Button } from "@/vendor/querencia/Primitives";
+
+const primaryLinks = [
+  { ...COMMAND_CENTER, label: "Overview" },
+  ...["/lock-in", "/calendar", "/focus"].flatMap((href) => {
+    const link = NAV_LINKS.find((item) => item.href === href);
+    return link ? [{ ...link, label: href === "/focus" ? "Focus history" : link.label }] : [];
+  }),
+];
+const secondaryGroups = NAV_GROUPS.map((group) => ({
+  ...group,
+  items: group.items.filter((item) => !primaryLinks.some((link) => link.href === item.href)),
+}));
+const previewLinks = [
+  { href: "#session", label: "Timer", icon: Timer },
+  { href: "#schedule", label: "Schedule", icon: CalendarDays },
+  { href: "#history", label: "History", icon: History },
+  { href: "#rooms", label: "Rooms", icon: Users },
+];
 
 export function TrackShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const navRef = useRef<HTMLElement>(null);
-  useNavRail(navRef, pathname);
   const { collapsed, toggle } = useCollapsedGroups();
+  const [expandedAt, setExpandedAt] = useState<string | null>(null);
+  const [theme, setTheme] = useState<"dark" | "light">("dark");
+  const menuButton = useRef<HTMLButtonElement>(null);
+  const expanded = expandedAt === pathname;
+  const preview = pathname === "/lock-in/preview";
+  const ThemeIcon = theme === "dark" ? Sun : Moon;
 
-  // The sign-in page stands alone, without the app chrome.
   if (pathname === "/login") return <>{children}</>;
 
-  const CommandIcon = COMMAND_CENTER.icon;
-  const commandCurrent = isNavActive(COMMAND_CENTER.href, pathname);
-
   return (
-    <div className="shell tk-shell">
-      <a className="skip-link" href="#main">
-        Skip to content
-      </a>
+    <div className="shell tk-shell track-shell track-theme q-theme" data-gallery-theme={theme} data-preview={preview || undefined}>
+      <a className="skip-link" href="#main">Skip to content</a>
       <aside className="sidebar">
-        <Link href="/" className="brand" aria-label="Track, home">
-          <Wordmark size="sm" />
-          <small>Life operating system</small>
-        </Link>
-        <nav ref={navRef} aria-label="Application" className="primary-nav">
-          <span className="nav-indicator" aria-hidden="true" />
-          <span className="nav-hover" aria-hidden="true" />
-          <div className="nav-item-wrap">
-            <Link
-              href={COMMAND_CENTER.href}
-              className="navlink"
-              aria-label={COMMAND_CENTER.label}
-              aria-current={commandCurrent ? "page" : undefined}
-            >
-              <CommandIcon aria-hidden="true" size={16} strokeWidth={1.5} />
-              <span>{COMMAND_CENTER.label}</span>
-            </Link>
+        <div className="track-brand-row">
+          <Link href={preview ? "#main" : "/"} className="track-brand" aria-label={preview ? "Track preview" : "Track home"}>
+            <Wordmark size="sm" />
+          </Link>
+          {!preview && (
+            <Button className="track-menu" ref={menuButton} variant="ghost" aria-expanded={expanded}
+              aria-controls="track-modules" onClick={() => setExpandedAt(expanded ? null : pathname)}>
+              <Menu size={16} aria-hidden="true" /> Modules
+            </Button>
+          )}
+        </div>
+        <nav className="primary-nav track-nav" aria-label={preview ? "Preview" : "Application"}>
+          <div className="track-primary-links">
+            {preview ? previewLinks.map(({ href, label, icon: Icon }) => (
+              <a key={href} href={href} className="track-navlink">
+                <Icon size={16} strokeWidth={1.65} aria-hidden="true" />
+                <span>{label}</span>
+              </a>
+            )) : primaryLinks.map(({ href, label, icon: Icon }) => (
+              <Link key={href} href={href} className="track-navlink"
+                aria-current={isNavActive(href, pathname) ? "page" : undefined}>
+                <Icon size={16} strokeWidth={1.65} aria-hidden="true" />
+                <span>{label}</span>
+              </Link>
+            ))}
           </div>
-          {NAV_GROUPS.map((group) => (
-            <NavGroupSection
-              key={group.id}
-              group={group}
-              pathname={pathname}
-              collapsed={collapsed[group.id] === true}
-              onToggle={() => toggle(group.id, collapsed[group.id] === true)}
-            />
-          ))}
+          {!preview && (
+            <div id="track-modules" className="track-modules" data-expanded={expanded}
+              onKeyDown={(event) => {
+                if (event.key !== "Escape" || !expanded) return;
+                setExpandedAt(null);
+                menuButton.current?.focus();
+              }}>
+              {secondaryGroups.map((group) => (
+                <NavGroupSection key={group.id} group={group} pathname={pathname}
+                  collapsed={collapsed[group.id] === true}
+                  onToggle={() => toggle(group.id, collapsed[group.id] === true)} />
+              ))}
+            </div>
+          )}
         </nav>
       </aside>
       <div className="tk-content">
-        <header className="app-topbar tk-topbar">
-          <form action="/search" method="get" role="search" className="tk-search">
-            <Search aria-hidden="true" size={16} strokeWidth={1.5} />
-            <input
-              type="search"
-              name="q"
-              placeholder="Search everything (Ctrl K)"
-              aria-label="Search everything"
-              minLength={2}
-              maxLength={80}
-            />
-          </form>
-          {!pathname.startsWith("/lock-in")&&<LockInMiniPlayer />}
-          <form action={logoutAction}>
-            <button type="submit" className="tk-button tk-ghost">
-              <LogOut size={14} strokeWidth={1.5} aria-hidden="true" />
-              Sign out
-            </button>
-          </form>
+        <header className="app-topbar tk-topbar track-topbar">
+          {preview ? (
+            <Link className="track-toolbar-link" href="/lock-in" prefetch={false}>
+              <ArrowLeft size={15} aria-hidden="true" /> Back to workspace
+            </Link>
+          ) : (
+            <form action="/search" method="get" role="search" className="tk-search track-search">
+              <Search aria-hidden="true" size={16} strokeWidth={1.5} />
+              <input type="search" name="q" placeholder="Search Track" aria-label="Search everything"
+                minLength={2} maxLength={80} />
+              <kbd aria-hidden="true">Ctrl K</kbd>
+            </form>
+          )}
+          <div className="track-top-actions">
+            {!pathname.startsWith("/lock-in") && <LockInMiniPlayer />}
+            <Button className="track-icon-button" variant="ghost"
+              aria-label={theme === "dark" ? "Switch to light theme" : "Switch to dark theme"}
+              title={theme === "dark" ? "Switch to light theme" : "Switch to dark theme"}
+              onClick={() => setTheme(theme === "dark" ? "light" : "dark")}>
+              <ThemeIcon size={17} aria-hidden="true" />
+            </Button>
+            {!preview && (
+              <form action={logoutAction}>
+                <Button type="submit" className="track-icon-button" variant="ghost" aria-label="Sign out" title="Sign out">
+                  <LogOut size={17} strokeWidth={1.5} aria-hidden="true" />
+                </Button>
+              </form>
+            )}
+          </div>
         </header>
         <PageMotion>{children}</PageMotion>
       </div>
-      <CommandPalette />
+      {!preview && <CommandPalette theme={theme} />}
     </div>
   );
 }
