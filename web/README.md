@@ -35,6 +35,21 @@ node .next/standalone/server.js   # copy .next/static and public next to it firs
 
 Put it behind HTTPS and set `TRACK_COOKIE_SECURE=1`. With a reverse proxy, set `TRACK_PUBLIC_URL` to the public address so login redirects and server actions use it.
 
+## Source and license
+
+The combined Track web application is [AGPL-3.0](LICENSE). Retain the
+[original Track MIT notice](../LICENSE) and [Querencia notices](src/vendor/querencia)
+when redistributing it. Independent applications outside `web/` are not
+relicensed by this integration.
+
+The web footer offers the corresponding source. A clean Git checkout packages
+its exact tracked source at build time. For a build outside a clean Git
+checkout, set `TRACK_SOURCE_URL` at build time to an HTTPS URL for the exact
+corresponding source of the version you serve, including relevant build files
+and changes. Keep the link accessible to everyone using the application.
+Do not put data files, credentials, or private runtime settings in the source
+archive.
+
 ## Configuration
 
 | Variable | Purpose |
@@ -46,6 +61,7 @@ Put it behind HTTPS and set `TRACK_COOKIE_SECURE=1`. With a reverse proxy, set `
 | `TRACK_DB` | SQLite path (default `./data/track.db`). |
 | `TRACK_COOKIE_SECURE` | `1` to mark the session cookie `Secure`. |
 | `TRACK_PUBLIC_URL` | Public base URL when behind a proxy. |
+| `TRACK_SOURCE_URL` | Build-time HTTPS location of the exact corresponding source when not creating the archive from a clean Git checkout. |
 
 ### Optional AI features
 

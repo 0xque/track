@@ -10,3 +10,6 @@ data/
 .DS_Store
 graphify-out/
 .playwright-mcp/
+
+# Bundle created by the corresponding-source build step.
+/public/track-source.tar.gz
