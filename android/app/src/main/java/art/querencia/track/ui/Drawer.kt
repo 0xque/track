@@ -31,6 +31,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -39,6 +41,8 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import art.querencia.track.data.AppEntry
 import art.querencia.track.data.AppsRepo
+import art.querencia.track.ui.mobile.MobilePullAction
+import art.querencia.track.ui.mobile.PullDirection
 import uniffi.track_core.TaskItem
 
 private class Loaded(val bitmap: ImageBitmap?)
@@ -72,6 +76,7 @@ fun AppDrawer(
     dock: List<String>,
     contentPadding: PaddingValues,
     taskMatches: suspend (String) -> List<TaskItem>,
+    onClose: () -> Unit,
     onLaunch: (AppEntry) -> Unit,
     onHide: (AppEntry) -> Unit,
     onToggleDock: (AppEntry) -> Unit,
@@ -90,6 +95,25 @@ fun AppDrawer(
     val tasks by produceState(emptyList<TaskItem>(), query) { value = taskMatches(query.trim()) }
 
     Column(Modifier.fillMaxSize().background(TrackColors.Background).padding(contentPadding)) {
+        Row(
+            Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(
+                "App drawer",
+                TrackType.Title,
+                Modifier.weight(1f).semantics { heading() },
+            )
+            MobilePullAction(
+                direction = PullDirection.Down,
+                indicatorColor = TrackColors.Foreground,
+                borderColor = TrackColors.Border,
+                onAction = onClose,
+            ) {
+                Text("Close drawer", TrackType.Small.copy(color = TrackColors.Foreground))
+            }
+        }
         Row(
             Modifier
                 .padding(horizontal = 16.dp, vertical = 12.dp)
