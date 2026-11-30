@@ -1,5 +1,7 @@
 package art.querencia.track.ui
 
+import androidx.compose.foundation.text.selection.LocalTextSelectionColors
+import androidx.compose.foundation.text.selection.TextSelectionColors
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -13,27 +15,37 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import art.querencia.track.R
 
-/** Home stays black; utility surfaces are paper in either Android system theme. */
-private val LocalPaper = staticCompositionLocalOf { false }
+/** One resolved theme covers Home, the drawer, settings, fields and modal content. */
+private val LocalDarkTheme = staticCompositionLocalOf { true }
 val LauncherPaper = Color(0xFFFAFAF8)
 
 @Composable
-fun PaperSurface(content: @Composable () -> Unit) =
-    CompositionLocalProvider(LocalPaper provides true, content = content)
+fun TrackTheme(dark: Boolean, content: @Composable () -> Unit) {
+    val foreground = if (dark) LauncherPaper else Color.Black
+    CompositionLocalProvider(
+        LocalDarkTheme provides dark,
+        LocalTextSelectionColors provides TextSelectionColors(
+            handleColor = foreground,
+            backgroundColor = foreground.copy(alpha = if (dark) 0.24f else 0.18f),
+        ),
+        content = content,
+    )
+}
 
 object TrackColors {
-    val Background: Color @Composable get() = if (LocalPaper.current) LauncherPaper else Color.Black
-    val Foreground: Color @Composable get() = if (LocalPaper.current) Color.Black else LauncherPaper
-    val Card: Color @Composable get() = if (LocalPaper.current) LauncherPaper else Color(0xFF111111)
-    val Popover: Color @Composable get() = Background
+    val isDark: Boolean @Composable get() = LocalDarkTheme.current
+    val Background: Color @Composable get() = if (isDark) Color.Black else LauncherPaper
+    val Foreground: Color @Composable get() = if (isDark) LauncherPaper else Color.Black
+    val Card: Color @Composable get() = if (isDark) Color(0xFF111111) else LauncherPaper
+    val Popover: Color @Composable get() = Card
     val Primary: Color @Composable get() = Foreground
     val PrimaryForeground: Color @Composable get() = Background
-    val Secondary: Color @Composable get() = if (LocalPaper.current) Color(0xFFECECE9) else Color(0xFF181818)
+    val Secondary: Color @Composable get() = if (isDark) Color(0xFF181818) else Color(0xFFECECE9)
     val Muted: Color @Composable get() = Secondary
-    val MutedForeground: Color @Composable get() = if (LocalPaper.current) Color(0xFF595957) else Color(0xFFAAAAA7)
+    val MutedForeground: Color @Composable get() = if (isDark) Color(0xFFAAAAA7) else Color(0xFF595957)
     val Accent: Color @Composable get() = Secondary
     val Destructive: Color @Composable get() = Foreground
-    val Border: Color @Composable get() = if (LocalPaper.current) Color(0xFFD9D9D5) else Color(0xFF282828)
+    val Border: Color @Composable get() = if (isDark) Color(0xFF282828) else Color(0xFFD9D9D5)
     val Input: Color @Composable get() = Border
     val Ring: Color @Composable get() = Foreground
 }

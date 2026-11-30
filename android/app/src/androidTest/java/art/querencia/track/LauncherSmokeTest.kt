@@ -4,14 +4,19 @@ import android.app.role.RoleManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.os.Build
 import android.os.SystemClock
 import android.view.KeyEvent
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollAction
@@ -30,6 +35,8 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -38,6 +45,7 @@ import art.querencia.track.data.FocusGuard
 import art.querencia.track.data.PulseStore
 import art.querencia.track.data.PulseWorker
 import art.querencia.track.data.SyncState
+import art.querencia.track.data.ThemeMode
 import java.io.File
 import java.time.LocalDate
 import kotlinx.coroutines.runBlocking
@@ -173,6 +181,79 @@ class LauncherSmokeTest {
         compose.onNodeWithText("Close drawer").performClick()
         compose.onNodeWithContentDescription("Open app drawer").assertIsDisplayed()
         assertEquals(homeBefore, holdsHomeRole(app))
+    }
+
+    @Test fun selectedThemeCoversEverySurfaceAndSurvivesRecreationWithStatusHidden() {
+        launchAndExplore()
+        assertEquals("An existing or fresh installation starts dark", ThemeMode.Dark, app.prefs.theme)
+        for (mode in listOf(ThemeMode.Dark, ThemeMode.Light, ThemeMode.System)) {
+            compose.onNodeWithContentDescription("Settings").performScrollTo().performClick()
+            val choice = "${mode.name} theme"
+            compose.onNode(hasScrollAction()).performScrollToNode(hasContentDescription(choice))
+            compose.onNodeWithContentDescription(choice).performClick().assertIsSelected()
+            assertEquals(mode, app.prefs.theme)
+            val systemDark = app.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+            val dark = mode == ThemeMode.Dark || (mode == ThemeMode.System && systemDark)
+            val background = if (dark) 0x000000 else 0xFAFAF8
+            val sheet = if (dark) 0x111111 else 0xFAFAF8
+            assertRenderedSurface("${mode.name} Settings", background)
+            assertStatusBarHidden()
+
+            scenario!!.recreate()
+            compose.onNode(hasScrollAction()).performScrollToNode(hasContentDescription(choice))
+            compose.onNodeWithContentDescription(choice).assertIsSelected()
+            assertEquals("The selected mode must survive Activity recreation", mode, app.prefs.theme)
+            assertRenderedSurface("${mode.name} restored Settings", background)
+            assertStatusBarHidden()
+            capture("theme-${mode.storageKey}-settings")
+
+            compose.onNode(hasScrollAction()).performScrollToNode(hasContentDescription("Back to Home"))
+            compose.onNodeWithContentDescription("Back to Home").performClick()
+            waitForHome()
+            assertRenderedSurface("${mode.name} Home", background)
+            assertStatusBarHidden()
+            capture("theme-${mode.storageKey}-home")
+            openDrawer()
+            assertRenderedSurface("${mode.name} drawer", sheet)
+            assertStatusBarHidden()
+            capture("theme-${mode.storageKey}-drawer")
+            compose.onNodeWithText("Close drawer").performClick()
+            waitForHome()
+        }
+    }
+
+    /** Sample rendered pixels in the blank side gutter, away from text, corners and system UI. */
+    private fun assertRenderedSurface(surface: String, expectedRgb: Int) {
+        var samples = emptyList<Int>()
+        var matchingFrames = 0
+        runCatching {
+            compose.waitUntil(5_000) {
+                // captureToImage waits for a real redraw; require two matching frames
+                // so a just-selected theme cannot pass on an earlier compositor frame.
+                val pixels = compose.onRoot().captureToImage().toPixelMap()
+                val x = (pixels.width - 8f * app.resources.displayMetrics.density).toInt()
+                    .coerceIn(0, pixels.width - 1)
+                samples = listOf(0.4f, 0.55f, 0.7f).map { fraction ->
+                    pixels[x, (pixels.height * fraction).toInt()].toArgb() and 0xFFFFFF
+                }
+                matchingFrames = if (samples.all { it == expectedRgb }) matchingFrames + 1 else 0
+                matchingFrames >= 2
+            }
+        }.getOrElse {
+            throw AssertionError("$surface should use #${expectedRgb.toString(16).padStart(6, '0')}; rendered samples were ${samples.map { color -> color.toString(16).padStart(6, '0') }}", it)
+        }
+    }
+
+    private fun assertStatusBarHidden() {
+        compose.waitForIdle()
+        compose.waitUntil(5_000) {
+            var hidden = false
+            scenario!!.onActivity { activity ->
+                hidden = ViewCompat.getRootWindowInsets(activity.window.decorView)
+                    ?.isVisible(WindowInsetsCompat.Type.statusBars()) == false
+            }
+            hidden
+        }
     }
 
     @Test fun offlineTaskSearchClearsAndCancelsSeparatelyAndGoChoosesTask() {

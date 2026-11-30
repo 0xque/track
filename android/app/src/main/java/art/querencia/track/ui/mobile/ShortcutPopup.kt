@@ -25,7 +25,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
@@ -49,6 +48,7 @@ import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
 import art.querencia.track.ui.Text
+import art.querencia.track.ui.TrackColors
 import art.querencia.track.ui.TrackType
 
 internal fun Modifier.shortcutMenuKey(open: () -> Unit): Modifier = onPreviewKeyEvent { event ->
@@ -62,7 +62,6 @@ internal fun Modifier.shortcutMenuKey(open: () -> Unit): Modifier = onPreviewKey
 internal fun ShortcutPopup(
     title: String,
     actions: List<Pair<String, () -> Unit>>,
-    dark: Boolean = false,
     onDismiss: () -> Unit,
 ) {
     val margin = with(LocalDensity.current) { 8.dp.roundToPx() }
@@ -84,8 +83,8 @@ internal fun ShortcutPopup(
             animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium),
             label = "app shortcuts",
         )
-        val ink = if (dark) Color.White else Color.Black
-        val paper = if (dark) Color.Black else Color.White
+        val ink = TrackColors.Foreground
+        val paper = TrackColors.Popover
         val shape = RoundedCornerShape(20.dp)
         Column(
             Modifier.widthIn(min = 224.dp, max = 312.dp).heightIn(max = maxHeight)
@@ -97,7 +96,7 @@ internal fun ShortcutPopup(
                     clip = true
                 }
                 .background(paper)
-                .border(1.dp, ink, shape)
+                .border(1.dp, TrackColors.Border, shape)
                 .semantics { paneTitle = "$title shortcuts" }
                 .verticalScroll(rememberScrollState())
                 .padding(vertical = 8.dp),

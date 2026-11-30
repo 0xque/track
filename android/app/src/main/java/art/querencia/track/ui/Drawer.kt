@@ -30,6 +30,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -49,7 +50,6 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -72,12 +72,11 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import art.querencia.track.data.AppEntry
+import art.querencia.track.data.AppIconResult
 import art.querencia.track.data.AppsRepo
 import art.querencia.track.ui.mobile.ShortcutPopup
 import art.querencia.track.ui.mobile.shortcutMenuKey
 import uniffi.track_core.TaskItem
-
-private class Loaded(val bitmap: ImageBitmap?)
 
 /**
  * An app icon in the chosen style. In line mode, apps without a themed-icon layer get an
@@ -92,8 +91,10 @@ fun AppIcon(
     label: String = "",
     ink: Color = TrackColors.Foreground,
 ) {
-    val loaded by produceState<Loaded?>(null, packageName, mono) {
-        value = Loaded(if (mono) repo.monoIcon(packageName) else repo.icon(packageName))
+    val generation = repo.iconGeneration
+    val loaded by produceState<AppIconResult?>(repo.cachedIcon(packageName, mono), repo, packageName, mono, generation) {
+        value = repo.cachedIcon(packageName, mono)
+        value = repo.loadIcon(packageName, mono)
     }
     Box(Modifier.size(size).clearAndSetSemantics {}, contentAlignment = Alignment.Center) {
         val bitmap = loaded?.bitmap
@@ -120,6 +121,7 @@ internal fun AppDrawer(
     dock: List<String>,
     taskMatches: suspend (String) -> List<TaskItem>,
     active: Boolean,
+    visible: Boolean = active,
     onHandlePositioned: (LayoutCoordinates) -> Unit,
     onClose: () -> Unit,
     onLaunch: (AppEntry) -> Unit,
@@ -137,6 +139,13 @@ internal fun AppDrawer(
     val searchFocus = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
     val fontScale = LocalDensity.current.fontScale
+    val gridState = rememberLazyGridState()
+    val columns = remember(fontScale) { GridCells.Adaptive(maxOf(76f, 48f + 20f * fontScale).dp) }
+    val ink = TrackColors.Foreground
+    val mutedInk = TrackColors.MutedForeground
+    val fieldColor = TrackColors.Muted
+    val borderColor = TrackColors.Border
+    val appLabelStyle = TrackType.Small.copy(color = ink, textAlign = TextAlign.Center)
     fun cancelSearch() {
         query = ""
         focusManager.clearFocus()
@@ -148,6 +157,15 @@ internal fun AppDrawer(
             closeFocus.requestFocus()
         } else {
             menuFor = null
+        }
+    }
+    LaunchedEffect(visible) {
+        if (!visible) {
+            query = ""
+            menuFor = null
+            if (gridState.firstVisibleItemIndex != 0 || gridState.firstVisibleItemScrollOffset != 0) {
+                gridState.scrollToItem(0)
+            }
         }
     }
     val matches = remember(apps, query) {
@@ -175,21 +193,21 @@ internal fun AppDrawer(
         ) {
             Text(
                 "App drawer",
-                TrackType.Title.copy(color = Color.Black),
+                TrackType.Title,
                 Modifier.weight(1f).semantics { heading() },
             )
             Row(
                 Modifier.widthIn(max = 152.dp).heightIn(min = 48.dp)
                     .clip(CircleShape)
-                    .border(1.dp, Color.Black, CircleShape)
+                    .border(1.dp, ink, CircleShape)
                     .focusRequester(closeFocus)
                     .clickable(role = Role.Button, enabled = active, onClick = ::cancelSearch)
                     .padding(horizontal = 12.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Box(Modifier.width(16.dp).height(2.dp).background(Color.Black, CircleShape))
-                Text(if (query.isEmpty()) "Close drawer" else "Cancel search", TrackType.Small.copy(color = Color.Black))
+                Box(Modifier.width(16.dp).height(2.dp).background(ink, CircleShape))
+                Text(if (query.isEmpty()) "Close drawer" else "Cancel search", TrackType.Small.copy(color = ink))
             }
         }
         Row(
@@ -197,20 +215,20 @@ internal fun AppDrawer(
                 .padding(horizontal = 16.dp, vertical = 12.dp)
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(TrackShapes.Radius))
-                .background(Color(0xFFF0F0EE))
-                .border(1.dp, Color(0xFFD9D9D5), RoundedCornerShape(TrackShapes.Radius))
+                .background(fieldColor)
+                .border(1.dp, borderColor, RoundedCornerShape(TrackShapes.Radius))
                 .padding(horizontal = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            SearchIcon(Color.Black)
+            SearchIcon(ink)
             BasicTextField(
                 value = query,
                 onValueChange = { query = it.take(60) },
                 enabled = active,
                 singleLine = true,
-                textStyle = TrackType.Body.copy(color = Color.Black),
-                cursorBrush = SolidColor(Color.Black),
+                textStyle = TrackType.Body,
+                cursorBrush = SolidColor(ink),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
                 keyboardActions = KeyboardActions(onGo = {
                     tasks.firstOrNull()?.let(onOpenTask) ?: matches.firstOrNull()?.let(onLaunch)
@@ -221,7 +239,7 @@ internal fun AppDrawer(
                         if (query.isEmpty()) {
                             Text(
                                 "Search apps and tasks",
-                                TrackType.Body.copy(color = Color.Black),
+                                TrackType.Body.copy(color = mutedInk),
                                 Modifier.clearAndSetSemantics {},
                             )
                         }
@@ -237,42 +255,41 @@ internal fun AppDrawer(
                         keyboard?.show()
                     }.semantics { contentDescription = "Clear search" },
                     contentAlignment = Alignment.Center,
-                ) { Text("×", TrackType.Title.copy(color = Color.Black), Modifier.clearAndSetSemantics {}) }
+                ) { Text("×", TrackType.Title, Modifier.clearAndSetSemantics {}) }
             }
         }
 
         LazyVerticalGrid(
-            columns = GridCells.Adaptive(maxOf(76f, 48f + 20f * fontScale).dp),
+            columns = columns,
+            state = gridState,
             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
             modifier = Modifier.fillMaxSize(),
             userScrollEnabled = active,
         ) {
             if (tasks.isNotEmpty()) {
-                item(span = { GridItemSpan(maxLineSpan) }) {
+                item(key = "task-results", contentType = "task-results", span = { GridItemSpan(maxLineSpan) }) {
                     Column(Modifier.padding(horizontal = 8.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text("TASKS", TrackType.Label.copy(color = Color.Black), Modifier.semantics { heading() })
+                        Text("TASKS", TrackType.Label, Modifier.semantics { heading() })
                         tasks.forEach { task ->
                             Row(
                                 Modifier.fillMaxWidth().heightIn(min = 48.dp)
                                     .clickable(enabled = active, role = Role.Button) { onOpenTask(task) }
                                     .padding(vertical = 8.dp),
-                            ) { Text(task.title, TrackType.BodyMedium.copy(color = Color.Black)) }
+                            ) { Text(task.title, TrackType.BodyMedium) }
                         }
                     }
                 }
             }
-            items(matches, key = { it.packageName + it.activity }) { app ->
+            items(matches, key = { it.packageName + it.activity }, contentType = { "app" }) { app ->
                 val openMenu = {
                     keyboard?.hide()
                     menuFor = app
                 }
-                val actions = if (active) {
-                    Modifier.shortcutMenuKey(openMenu)
-                        .pressable(onLongClick = openMenu, onLongClickLabel = "App shortcuts") { onLaunch(app) }
-                } else {
-                    Modifier
-                }
+                val keys = if (active) Modifier.shortcutMenuKey(openMenu) else Modifier
+                // Keep the interaction/animation nodes allocated while offscreen;
+                // opening only changes their enabled flag, not every cell's tree.
+                val actions = keys.pressable(enabled = active, onLongClick = openMenu, onLongClickLabel = "App shortcuts") { onLaunch(app) }
                 Column(
                     Modifier.fillMaxWidth().heightIn(min = 48.dp).then(actions)
                         .padding(vertical = 8.dp),
@@ -280,7 +297,7 @@ internal fun AppDrawer(
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     Box {
-                        AppIcon(repo, app.packageName, mono = mono, label = app.label, ink = Color.Black)
+                        AppIcon(repo, app.packageName, mono = mono, label = app.label, ink = ink)
                         if (active && menuFor == app) {
                             ShortcutPopup(
                                 title = app.label,
@@ -291,19 +308,18 @@ internal fun AppDrawer(
                                     "App info" to { repo.appInfo(app.packageName) },
                                     "Uninstall" to { repo.uninstall(app.packageName) },
                                 ),
-                                dark = true,
                                 onDismiss = { menuFor = null },
                             )
                         }
                     }
-                    Text(app.label, TrackType.Small.copy(color = Color.Black, textAlign = TextAlign.Center), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(app.label, appLabelStyle, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
             }
             if (matches.isEmpty() && tasks.isEmpty()) {
-                item(span = { GridItemSpan(maxLineSpan) }) {
+                item(key = "no-results", contentType = "no-results", span = { GridItemSpan(maxLineSpan) }) {
                     Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("No matches", TrackType.Title.copy(color = Color.Black, textAlign = TextAlign.Center))
-                        Text("Try a different app or task name.", TrackType.Small.copy(color = Color(0xFF595957), textAlign = TextAlign.Center))
+                        Text("No matches", TrackType.Title.copy(textAlign = TextAlign.Center))
+                        Text("Try a different app or task name.", TrackType.Small.copy(textAlign = TextAlign.Center))
                     }
                 }
             }
@@ -314,25 +330,23 @@ internal fun AppDrawer(
 @Composable
 fun ActionSheet(title: String, actions: List<Pair<String, () -> Unit>>, onDismiss: () -> Unit, detail: String? = null) {
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        PaperSurface {
-            val maxSheetHeight = (LocalConfiguration.current.screenHeightDp - 24).coerceAtLeast(120).dp
-            Box(Modifier.fillMaxSize().pointerInput(onDismiss) { detectTapGestures { onDismiss() } }, contentAlignment = Alignment.BottomCenter) {
-                Column(
-                    Modifier.fillMaxWidth().heightIn(max = maxSheetHeight).clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
-                        .background(TrackColors.Background)
-                        .pointerInput(Unit) { detectTapGestures {} }
-                        .verticalScroll(rememberScrollState())
-                        .windowInsetsPadding(WindowInsets.safeDrawing)
-                        .padding(24.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Text(title, TrackType.Display, Modifier.semantics { heading() })
-                    detail?.let { Text(it, TrackType.Body) }
-                    actions.forEachIndexed { index, (label, action) ->
-                        art.querencia.track.ui.mobile.MobileCommand(
-                            label, { onDismiss(); action() }, Modifier.fillMaxWidth(), primary = index == 0,
-                        )
-                    }
+        val maxSheetHeight = (LocalConfiguration.current.screenHeightDp - 24).coerceAtLeast(120).dp
+        Box(Modifier.fillMaxSize().pointerInput(onDismiss) { detectTapGestures { onDismiss() } }, contentAlignment = Alignment.BottomCenter) {
+            Column(
+                Modifier.fillMaxWidth().heightIn(max = maxSheetHeight).clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
+                    .background(TrackColors.Card)
+                    .pointerInput(Unit) { detectTapGestures {} }
+                    .verticalScroll(rememberScrollState())
+                    .windowInsetsPadding(WindowInsets.safeDrawing)
+                    .padding(24.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text(title, TrackType.Display, Modifier.semantics { heading() })
+                detail?.let { Text(it, TrackType.Body) }
+                actions.forEachIndexed { index, (label, action) ->
+                    art.querencia.track.ui.mobile.MobileCommand(
+                        label, { onDismiss(); action() }, Modifier.fillMaxWidth(), primary = index == 0,
+                    )
                 }
             }
         }

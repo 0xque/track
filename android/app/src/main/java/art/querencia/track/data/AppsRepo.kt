@@ -9,23 +9,71 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.PorterDuff
 import android.graphics.drawable.AdaptiveIconDrawable
-import android.graphics.drawable.Drawable
 import android.os.Build
 import android.net.Uri
 import android.provider.Settings
-import android.util.LruCache
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.core.graphics.drawable.toBitmap
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.withContext
 
 data class AppEntry(val packageName: String, val activity: String, val label: String)
 
+internal data class AppIconResult(val bitmap: ImageBitmap?)
+private data class IconKey(val packageName: String, val monochrome: Boolean)
+
 /** Lists launchable apps and loads their icons on demand, with a small cache. */
 class AppsRepo(private val context: Context) {
     private val pm: PackageManager = context.packageManager
-    private val icons = LruCache<String, ImageBitmap>(160)
+    // Raster work is bounded rather than launching one IO worker per grid cell.
+    // This scope belongs to the process-wide repository, not an individual cell.
+    private val iconScope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(2))
+    // At most ~10 MiB of 144 px ARGB images across both styles; null results also
+    // take an entry, so apps without a themed layer do not cause repeated loads.
+    private val icons = IconRequestCache<IconKey, AppIconResult>(128, iconScope)
+    var iconGeneration by mutableIntStateOf(0)
+        private set
+
+    /** Called for package broadcasts; old in-flight work cannot refill this cache. */
+    fun invalidateIcons() {
+        icons.clear()
+        iconGeneration++
+    }
+
+    internal fun cachedIcon(packageName: String, monochrome: Boolean): AppIconResult? =
+        icons.peek(IconKey(packageName, monochrome))
+
+    internal suspend fun loadIcon(packageName: String, monochrome: Boolean): AppIconResult =
+        icons.get(IconKey(packageName, monochrome)) {
+            AppIconResult(runCatching {
+                val bitmap = if (monochrome) {
+                    if (Build.VERSION.SDK_INT < 33) return@runCatching null
+                    val layer = (pm.getApplicationIcon(packageName) as? AdaptiveIconDrawable)?.monochrome
+                        ?: return@runCatching null
+                    // Crop the adaptive layer's 108 dp bounds to its visible 72 dp.
+                    val size = ICON_SIZE_PX
+                    layer.mutate().apply {
+                        setTint(Color.WHITE)
+                        setTintMode(PorterDuff.Mode.SRC_IN)
+                        setBounds(-size / 4, -size / 4, size + size / 4, size + size / 4)
+                    }
+                    Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+                        .also { layer.draw(Canvas(it)) }
+                } else {
+                    pm.getApplicationIcon(packageName).toBitmap(ICON_SIZE_PX, ICON_SIZE_PX)
+                }
+                // Prepare texture upload while loading, before the next moving
+                // drawer frame first asks the renderer to display this bitmap.
+                bitmap.prepareToDraw()
+                bitmap.asImageBitmap()
+            }.getOrNull())
+        }
 
     suspend fun load(): List<AppEntry> = withContext(Dispatchers.IO) {
         val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
@@ -41,42 +89,13 @@ class AppsRepo(private val context: Context) {
         label = loadLabel(pm).toString(),
     )
 
-    private val monoIcons = LruCache<String, ImageBitmap>(160)
-
     /**
      * The app's themed-icon layer drawn in white, for the line-icon look. Null when the
      * app doesn't ship one (or below Android 13); the UI then draws an outlined tile.
      */
-    suspend fun monoIcon(packageName: String): ImageBitmap? {
-        if (Build.VERSION.SDK_INT < 33) return null
-        monoIcons.get(packageName)?.let { return it }
-        return withContext(Dispatchers.IO) {
-            runCatching {
-                val layer = (pm.getApplicationIcon(packageName) as? AdaptiveIconDrawable)?.monochrome
-                    ?: return@runCatching null
-                val s = 128
-                // Adaptive layers are 108dp with the visible 72dp in the middle: crop to that.
-                layer.mutate().apply {
-                    setTint(Color.WHITE)
-                    setTintMode(PorterDuff.Mode.SRC_IN)
-                    setBounds(-s / 4, -s / 4, s + s / 4, s + s / 4)
-                }
-                Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888)
-                    .also { layer.draw(Canvas(it)) }
-                    .asImageBitmap()
-            }.getOrNull()?.also { monoIcons.put(packageName, it) }
-        }
-    }
+    suspend fun monoIcon(packageName: String): ImageBitmap? = loadIcon(packageName, true).bitmap
 
-    suspend fun icon(packageName: String): ImageBitmap? {
-        icons.get(packageName)?.let { return it }
-        return withContext(Dispatchers.IO) {
-            runCatching {
-                val d: Drawable = pm.getApplicationIcon(packageName)
-                d.toBitmap(128, 128).asImageBitmap()
-            }.getOrNull()?.also { icons.put(packageName, it) }
-        }
-    }
+    suspend fun icon(packageName: String): ImageBitmap? = loadIcon(packageName, false).bitmap
 
     fun launch(app: AppEntry) {
         val intent = Intent(Intent.ACTION_MAIN)
@@ -111,4 +130,6 @@ class AppsRepo(private val context: Context) {
             .filter { it in known }
             .distinct()
     }
+
+    private companion object { const val ICON_SIZE_PX = 144 }
 }

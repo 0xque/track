@@ -40,8 +40,8 @@ catalog screenshots.
 | Scenario | Required observation |
 | --- | --- |
 | First run, offline and unpaired | Explore leaves Home ownership unchanged. Clock, app drawer and Favorites work. No token error. |
-| 360 dp portrait | Reference hierarchy, black Home, paper drawer/settings; no clipped primary action. |
-| Android light/dark | Intentional black/paper contrast remains; legible system bars and native keyboard. |
+| 360 dp portrait | Reference hierarchy and rounded drawer in the selected theme; no clipped primary action. |
+| App Dark / Light / System | Explicit Dark and Light stay consistent across Home, drawer, Settings, menus, confirmation sheets and text selection. System follows Android night mode. Selection persists after activity and process restart; system bars remain legible. |
 | Large text (200%) | Lists scroll, clock stays complete, menus/sheets reach every command. |
 | Keyboard or TalkBack | Open/close drawer, search, focus and activate app actions, move a Favorite with accessible alternatives. |
 | Reduced motion | System animation scale zero gives direct transitions; dragging still follows the pointer. |

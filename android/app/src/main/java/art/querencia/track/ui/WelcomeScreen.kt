@@ -24,7 +24,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -42,7 +42,7 @@ internal fun WelcomeScreen(onExplore: () -> Unit) {
     val context = LocalContext.current
     var notice by remember { mutableStateOf<String?>(null) }
     LazyColumn(
-        Modifier.fillMaxSize().background(Color.Black).windowInsetsPadding(WindowInsets.safeDrawing),
+        Modifier.fillMaxSize().background(TrackColors.Background).windowInsetsPadding(WindowInsets.safeDrawing),
         contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = 40.dp, bottom = 32.dp),
         verticalArrangement = Arrangement.spacedBy(24.dp),
     ) {
@@ -51,19 +51,20 @@ internal fun WelcomeScreen(onExplore: () -> Unit) {
                 painterResource(R.drawable.ic_launcher_foreground),
                 contentDescription = null,
                 modifier = Modifier.size(88.dp),
+                colorFilter = ColorFilter.tint(TrackColors.Foreground),
             )
         }
         item {
             Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
-                Text("TRACK LAUNCHER", TrackType.Label.copy(color = Color.White))
+                Text("TRACK LAUNCHER", TrackType.Label)
                 Text(
                     "Make room\nfor today.",
-                    TrackType.Display.copy(fontSize = 52.sp, lineHeight = 56.sp, color = Color.White),
+                    TrackType.Display.copy(fontSize = 52.sp, lineHeight = 56.sp),
                     Modifier.semantics { heading() },
                 )
                 Text(
                     "Your clock, tasks and favorite apps. Everything else is one swipe away.",
-                    TrackType.Body.copy(color = Color.White),
+                    TrackType.Body,
                 )
                 Text("No account or server required. Pair with your own Track server whenever you want.", TrackType.Small)
             }
@@ -106,7 +107,7 @@ private fun WelcomeStep(number: String, description: String) {
         Box(Modifier.fillMaxWidth().height(1.dp).background(TrackColors.Border))
         Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             Text(number, TrackType.Small)
-            Text(description, TrackType.Body.copy(color = Color.White), Modifier.weight(1f))
+            Text(description, TrackType.Body, Modifier.weight(1f))
         }
     }
 }

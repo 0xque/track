@@ -28,7 +28,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
@@ -104,13 +103,13 @@ internal fun Favorites(
                         label = "favorite position",
                     )
                 }
-                val ink = if (moving) Color.Black else Color.White
+                val ink = if (moving) TrackColors.PrimaryForeground else TrackColors.Foreground
                 Row(
                     Modifier.fillMaxWidth()
                         .onSizeChanged { heights[pkg] = it.height }
                         .zIndex(if (moving) 1f else 0f)
                         .graphicsLayer { translationY = if (moving) current?.draggedOffsetPx ?: 0f else animatedShift }
-                        .background(if (moving) Color.White else Color.Black, RoundedCornerShape(12.dp)),
+                        .background(if (moving) TrackColors.Primary else TrackColors.Background, RoundedCornerShape(12.dp)),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     val openMenu = { menuFor = pkg }

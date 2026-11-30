@@ -1,8 +1,8 @@
 # Track Launcher
 
 The native Android Home app for Track. Kotlin/Jetpack Compose renders a flat
-black Home with a live clock, Today tasks and Favorites; a rounded paper drawer
-holds installed apps and task search. The local Rust/UniFFI core stores tasks
+monochrome Home with a live clock, Today tasks and Favorites; a rounded gesture
+drawer holds installed apps and task search. The local Rust/UniFFI core stores tasks
 and an offline outbox in SQLite. Home, the drawer and Favorites work without
 an account or server.
 
@@ -53,8 +53,11 @@ Android requires the user to select the launcher. To return to your previous
 launcher, open the same chooser and select it. Track never sets the Home role
 silently.
 
-Home deliberately stays black and utility surfaces stay paper-white in both
-Android system themes. System animation scaling is honored. Each primary action
+Settings → Appearance selects Dark, Light or System for the entire launcher.
+Dark is the default; Light uses paper surfaces and dark text throughout, and
+System follows Android. The selection is saved across restarts. Home, the drawer,
+Settings, app menus and confirmation sheets share one palette, including text
+selection and focus indicators. System animation scaling is honored. Each primary action
 has a minimum 48 dp target, and the lists scroll at large text sizes.
 
 ## Apps, Favorites and focus

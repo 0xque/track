@@ -34,6 +34,7 @@ fun Modifier.pressable(
     onLongClick: (() -> Unit)? = null,
     scale: Float = 0.96f,
     onLongClickLabel: String? = null,
+    enabled: Boolean = true,
     onClick: () -> Unit,
 ): Modifier {
     val source = remember { MutableInteractionSource() }
@@ -47,6 +48,7 @@ fun Modifier.pressable(
     return this
         .graphicsLayer { scaleX = s; scaleY = s }
         .combinedClickable(
+            enabled = enabled,
             interactionSource = source,
             indication = null,
             onLongClickLabel = onLongClickLabel,

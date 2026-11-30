@@ -47,4 +47,4 @@ jobs:
         run: |
           export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.2.12479018"
           bash scripts/build-core.sh
-          bash gradlew :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest
+          bash gradlew :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest :app:assembleRelease

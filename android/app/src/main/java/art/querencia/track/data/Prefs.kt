@@ -40,6 +40,11 @@ class Prefs(context: Context) {
         check(edit.commit()) { "Couldn't disconnect. Try again." }
     }
 
+    /** Applies to the entire launcher and survives process/activity recreation. */
+    var theme: ThemeMode
+        get() = ThemeMode.fromStorageKey(sp.getString("theme", null))
+        set(value) = sp.edit { putString("theme", value.storageKey) }
+
     /** Line-style (monochrome) icons instead of the app's coloured ones. */
     var monoIcons: Boolean
         get() = sp.getBoolean("mono", true)
