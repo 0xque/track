@@ -11,6 +11,7 @@ import { LockInMiniPlayer } from "@/components/track/lock-in-mini-player";
 import { CommandPalette } from "@/components/track/command-palette";
 import { NavGroupSection, useCollapsedGroups } from "@/components/track/nav-group";
 import { COMMAND_CENTER, NAV_GROUPS, NAV_LINKS, isNavActive } from "@/lib/nav";
+import { type WorkspaceTheme, workspaceThemeCookie } from "@/lib/workspace-theme";
 import { Button } from "@/vendor/querencia/Primitives";
 
 const primaryLinks = [
@@ -31,20 +32,32 @@ const previewLinks = [
   { href: "#rooms", label: "Rooms", icon: Users },
 ];
 
-export function TrackShell({ children }: { children: React.ReactNode }) {
+export function TrackShell({ children, initialTheme }: { children: React.ReactNode; initialTheme: WorkspaceTheme }) {
   const pathname = usePathname();
   const { collapsed, toggle } = useCollapsedGroups();
   const [expandedAt, setExpandedAt] = useState<string | null>(null);
-  const [theme, setTheme] = useState<"dark" | "light">("dark");
+  const [theme, setTheme] = useState(initialTheme);
   const menuButton = useRef<HTMLButtonElement>(null);
   const expanded = expandedAt === pathname;
   const preview = pathname === "/lock-in/preview";
   const ThemeIcon = theme === "dark" ? Sun : Moon;
 
+  function toggleTheme() {
+    const next = theme === "dark" ? "light" : "dark";
+    document.documentElement.dataset.galleryTheme = next;
+    document.documentElement.classList.toggle("dark", next === "dark");
+    try {
+      document.cookie = workspaceThemeCookie(next, location.protocol === "https:");
+    } catch {
+      // A blocked cookie should not prevent the theme from changing in this tab.
+    }
+    setTheme(next);
+  }
+
   if (pathname === "/login") return <>{children}</>;
 
   return (
-    <div className="shell tk-shell track-shell track-theme q-theme" data-gallery-theme={theme} data-preview={preview || undefined}>
+    <div className="shell tk-shell track-shell" data-preview={preview || undefined}>
       <a className="skip-link" href="#main">Skip to content</a>
       <aside className="sidebar">
         <div className="track-brand-row">
@@ -108,7 +121,7 @@ export function TrackShell({ children }: { children: React.ReactNode }) {
             <Button className="track-icon-button" variant="ghost"
               aria-label={theme === "dark" ? "Switch to light theme" : "Switch to dark theme"}
               title={theme === "dark" ? "Switch to light theme" : "Switch to dark theme"}
-              onClick={() => setTheme(theme === "dark" ? "light" : "dark")}>
+              onClick={toggleTheme}>
               <ThemeIcon size={17} aria-hidden="true" />
             </Button>
             {!preview && (
@@ -122,7 +135,7 @@ export function TrackShell({ children }: { children: React.ReactNode }) {
         </header>
         <PageMotion>{children}</PageMotion>
       </div>
-      {!preview && <CommandPalette theme={theme} />}
+      {!preview && <CommandPalette />}
     </div>
   );
 }

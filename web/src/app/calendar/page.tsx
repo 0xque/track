@@ -81,10 +81,10 @@ export default async function CalendarPage({ searchParams }: { searchParams: Sea
         />
       ) : null}
 
-      <RemindersPanel reminders={reminders} />
+      {query.view !== "month" && <RemindersPanel reminders={reminders} />}
 
       <div className="cal-body" data-view={query.view}>
-        {query.view === "month" ? <MonthView query={query} today={today} byDay={byDay} /> : null}
+        {query.view === "month" ? <MonthView query={query} today={today} byDay={byDay} reminders={reminders} /> : null}
         {query.view === "week" ? (
           <WeekColumns
             days={weekDays(range.from, today, byDay)}
@@ -106,10 +106,12 @@ function MonthView({
   query,
   today,
   byDay,
+  reminders,
 }: {
   query: CalendarQuery;
   today: string;
   byDay: Map<string, CalendarItem[]>;
+  reminders: ReturnType<typeof getUpcomingReminders>;
 }) {
   const days: GridDay[] = monthGridDays(query.date).map((date) => {
     const list = byDay.get(date) ?? [];
@@ -143,7 +145,10 @@ function MonthView({
         previousHref={calendarHref(query, { date: shiftDate("month", query.date, -1), event: null, isNew: false })}
         nextHref={calendarHref(query, { date: shiftDate("month", query.date, 1), event: null, isNew: false })}
       />
-      <DayAgenda date={query.date} items={byDay.get(query.date) ?? []} query={query} />
+      <div className="cal-month-rail">
+        <DayAgenda date={query.date} items={byDay.get(query.date) ?? []} query={query} />
+        <RemindersPanel reminders={reminders} />
+      </div>
     </>
   );
 }

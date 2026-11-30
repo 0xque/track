@@ -1,5 +1,4 @@
-/* Type and base elements. Schibsted Grotesk for the interface, Spline Sans Mono for figures,
-   codes and meta. Hierarchy comes from size and color, not weight. */
+/* Bundled Querencia interface fonts and the app’s base elements. */
 body {
   font-family: var(--font-sans);
   font-size: 14px;
@@ -10,7 +9,7 @@ body {
   text-rendering: optimizeLegibility;
 }
 ::selection {
-  background: rgb(169 203 179 / 28%);
+  background: color-mix(in srgb, var(--accent-ink) 24%, transparent);
 }
 h1,
 h2,

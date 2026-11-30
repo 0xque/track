@@ -14,8 +14,33 @@
   font-display: swap;
 }
 
-/* Map existing Track styles to Querencia within the signed-in shell. */
-.track-theme {
+:root {
+  --font-wordmark: "Plus Jakarta Sans Variable";
+  --font-ui-sans: "Plus Jakarta Sans Variable";
+  --font-ui-mono: "Geist Mono";
+}
+
+/* Map existing Track styles at the document root, including portaled menus. */
+.track-theme[data-gallery-theme] {
+  /* Track uses neutral ink for interactive chrome in both themes. Keep
+     semantic success/warning/error separate from selection and focus. */
+  --color-brand-primary: var(--color-text-primary);
+  --color-status-info: var(--color-text-tertiary);
+  --color-surface-canvas: #0a0a0a;
+  --color-surface-section: #151515;
+  --color-surface-card: #1c1c1c;
+  --color-surface-popover: #242424;
+  --color-text-primary: #f2f2f2;
+  --color-text-secondary: #b7b7b7;
+  --color-text-tertiary: #9b9b9b;
+  --color-border-default: rgb(255 255 255 / .09);
+  --color-border-strong: rgb(255 255 255 / .18);
+  --color-border-control: #858585;
+  --color-action-primary: #f2f2f2;
+  --color-action-on-primary: #0a0a0a;
+  --color-action-hover: #fff;
+  --color-status-success: #9cd6a5;
+  --color-focus: #f2f2f2;
   --surface-0: var(--color-surface-canvas);
   --surface-1: var(--color-surface-canvas);
   --surface-2: var(--color-surface-card);
@@ -57,11 +82,73 @@
   --duration-fast: var(--motion-fast);
   --ease-out: var(--ease-enter);
 
+  scrollbar-color: var(--line-strong) transparent;
+}
+
+.track-shell, .tk-palette {
   color: var(--text-1);
   font-family: var(--font-sans);
   font-size: var(--font-size-body-md);
   line-height: var(--line-height-body);
-  scrollbar-color: var(--line-strong) transparent;
+}
+.track-theme[data-gallery-theme="light"] {
+  --color-surface-canvas: #fafafa;
+  --color-surface-section: #efefef;
+  --color-surface-card: #fff;
+  --color-surface-popover: #f4f4f4;
+  --color-text-primary: #181818;
+  --color-text-secondary: #454545;
+  --color-text-tertiary: #5d5d5d;
+  --color-border-default: rgb(0 0 0 / .14);
+  --color-border-strong: rgb(0 0 0 / .26);
+  --color-border-control: #737373;
+  --color-action-primary: #181818;
+  --color-action-on-primary: #fff;
+  --color-action-hover: #343434;
+  --color-control-fill: rgb(0 0 0 / .06);
+  --color-control-hover: rgb(0 0 0 / .10);
+  --color-control-selected: rgb(0 0 0 / .14);
+  --color-status-success: #23653b;
+  --color-focus: #181818;
+}
+
+/* Shared module frame: Today keeps its editorial display heading; data-heavy
+   pages share a smaller title, section rule and a flat summary strip. */
+.track-shell .tk-page:not(.overview) {
+  max-width: var(--container-page);
+  padding: clamp(24px, 4vw, 56px) clamp(16px, 4vw, 48px) var(--space-16);
+}
+.track-shell .tk-page-head {
+  padding-bottom: var(--space-5);
+  margin-bottom: var(--space-6);
+  border-bottom: 1px solid var(--line);
+}
+.track-shell .tk-page-head h1 {
+  font-size: clamp(32px, 4.2vw, 52px);
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: -.055em;
+}
+.track-shell .tk-page-head .tk-kicker { margin-bottom: var(--space-2); letter-spacing: .025em; text-transform: none; }
+.track-shell .tk-page-head .tk-lede { margin-top: var(--space-2); }
+.track-shell .tk-stat-grid {
+  gap: 0;
+  border-block: 1px solid var(--line);
+}
+.track-shell .tk-stat-grid > .tk-stat {
+  padding: var(--space-3) var(--space-4);
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+.track-shell .tk-stat-grid > .tk-stat:not(:last-child) {
+  border-inline-end: 1px solid var(--line);
+}
+@media (max-width: 650px) {
+  .track-shell .tk-stat-grid { grid-template-columns: minmax(0, 1fr); }
+  .track-shell .tk-stat-grid > .tk-stat:not(:last-child) {
+    border-inline-end: 0;
+    border-block-end: 1px solid var(--line);
+  }
 }
 
 .track-shell { grid-template-columns: 218px minmax(0, 1fr); }
@@ -398,3 +485,31 @@
   color: var(--text-2);
 }
 .track-source-notice a { color: inherit; text-decoration: underline; text-underline-offset: .15em; }
+
+.track-shell .tk-page-head {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: var(--space-4) var(--space-6);
+  flex-wrap: wrap;
+}
+.tk-page-title { min-width: 0; }
+.tk-page-actions { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); }
+.tk-page-actions .q-button { min-height: var(--control-height-lg); }
+.focus-legacy-disclosure > summary { width: fit-content; cursor: pointer; font-weight: var(--font-weight-semibold); }
+.focus-legacy-disclosure[open] > summary { margin-bottom: var(--space-2); }
+.focus-legacy-disclosure > .tk-lede { margin-bottom: var(--space-4); }
+
+.track-shell .tk-panel[data-appearance="section"] {
+  padding: var(--space-4) 0 var(--space-3);
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.track-shell .tk-panel[data-appearance="section"] > .tk-panel-head h2 {
+  font-size: var(--font-size-h3);
+  letter-spacing: -.025em;
+}
+.track-shell #project-management { scroll-margin-top: calc(var(--topbar-height) + var(--space-4)); }
