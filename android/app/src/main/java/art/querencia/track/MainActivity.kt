@@ -137,11 +137,12 @@ private fun TrackRoot(vm: HomeViewModel, app: TrackApp, packagesVersion: Int, ho
     // Observe the transition here: a state read made only inside SideEffect
     // would not schedule it when the drawer opens or closes.
     val drawerVisible by remember(drawerMotion) { derivedStateOf { drawerMotion.visible } }
+    val paperNavigation = settingsOpen || drawerVisible
     SideEffect {
         window?.let {
             WindowCompat.getInsetsController(it, view).apply {
                 isAppearanceLightStatusBars = settingsOpen
-                isAppearanceLightNavigationBars = settingsOpen || drawerVisible
+                isAppearanceLightNavigationBars = paperNavigation
             }
         }
     }

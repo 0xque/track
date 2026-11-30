@@ -246,8 +246,10 @@ class LauncherSmokeTest {
         capture("settings-hidden-app")
         compose.onNodeWithContentDescription("Show ${fixture.label} in the app drawer").performClick()
         assertFalse(fixture.packageName in app.prefs.hidden)
-        compose.onNodeWithContentDescription("Back to Home").performScrollTo().performClick()
-        compose.onNode(hasText(fixture.label) and hasClickAction() and !hasSetTextAction()).performScrollTo().assertIsDisplayed()
+        compose.onNode(hasScrollAction()).performScrollToNode(hasContentDescription("Back to Home"))
+        compose.onNodeWithContentDescription("Back to Home").performClick()
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText(fixture.label) and hasClickAction() and !hasSetTextAction())
+        compose.onNode(hasText(fixture.label) and hasClickAction() and !hasSetTextAction()).assertIsDisplayed()
         assertEquals(listOf(fixture.packageName), app.prefs.dock)
     }
 
