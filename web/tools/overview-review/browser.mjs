@@ -20,7 +20,7 @@ await mkdir(output, { recursive: true });
 const browser = await chromium.launch();
 try {
   for (const viewport of scenario === "interactions"
-    ? [{ width: 390, height: 844 }]
+    ? [{ width: 390, height: 844 }, { width: 1440, height: 1000 }]
     : [{ width: 1440, height: 1000 }, { width: 390, height: 844 }]) {
     const context = await browser.newContext({ viewport, reducedMotion: "reduce" });
     try {
@@ -56,6 +56,37 @@ try {
         }
         continue;
       }
+
+      const expectedTheme = async (theme) => {
+        const styles = await page.evaluate(() => {
+          const root = document.documentElement;
+          const body = getComputedStyle(document.body);
+          return {
+            theme: root.dataset.galleryTheme,
+            dark: root.classList.contains("dark"),
+            scheme: body.colorScheme,
+            background: body.backgroundColor,
+          };
+        });
+        assert.deepEqual(styles, theme === "light"
+          ? { theme: "light", dark: false, scheme: "light", background: "rgb(250, 250, 250)" }
+          : { theme: "dark", dark: true, scheme: "dark", background: "rgb(10, 10, 10)" });
+      };
+      await expectedTheme("dark");
+      await page.getByRole("button", { name: "Switch to light theme" }).click();
+      await expectedTheme("light");
+      const palette = page.getByRole("dialog", { name: "Search and navigate" });
+      await page.keyboard.press("Control+k");
+      await palette.waitFor();
+      assert.equal(await palette.evaluate((el) => getComputedStyle(el).colorScheme), "light");
+      await page.keyboard.press("Escape");
+      await page.getByRole("link", { name: "Calendar", exact: true }).first().click();
+      await page.waitForURL("**/calendar");
+      await page.reload();
+      await expectedTheme("light");
+      await page.getByRole("button", { name: "Switch to dark theme" }).click();
+      await openOverview();
+      await expectedTheme("dark");
 
       const details = page.locator(".overview-details > summary");
       await details.focus();

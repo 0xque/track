@@ -79,7 +79,21 @@ export default async function StudyPage({ searchParams }: Props) {
   const lectures = lectureProgress();
 
   const tabs: StudyTab[] = [
-    { id: "overview", label: "Overview", content: (<><QvSummary /><OverviewTab budget={budget} /></>) },
+    {
+      id: "overview",
+      label: "Overview",
+      content: (
+        <>
+          <dl className="study-brief" aria-label="Study at a glance">
+            <div><dt>Upcoming exams</dt><dd>{upcomingExams.length}</dd></div>
+            <div><dt>Chapters tracked</dt><dd>{chapterRows.length}</dd></div>
+            <div><dt>Lecture time</dt><dd>{Math.round(lectures.watched)} <small>of {Math.round(lectures.duration)} min</small></dd></div>
+          </dl>
+          <QvSummary />
+          <OverviewTab budget={budget} />
+        </>
+      ),
+    },
     { id: "plan", label: "Plan", content: <PlanTab /> },
     { id: "vault", label: "Vault", content: <VaultTab search={search} /> },
     { id: "review", label: "Revise", content: <ReviewTab /> },
@@ -120,13 +134,6 @@ export default async function StudyPage({ searchParams }: Props) {
       lede="Review what you know, then decide what to study next."
       actions={<Link href="/study?tab=plan" className="q-button" data-variant="primary">Study plan <ArrowUpRight size={16} aria-hidden="true" /></Link>}
     >
-      {initialTab === "overview" && (
-        <dl className="study-brief" aria-label="Study at a glance">
-          <div><dt>Upcoming exams</dt><dd>{upcomingExams.length}</dd></div>
-          <div><dt>Chapters tracked</dt><dd>{chapterRows.length}</dd></div>
-          <div><dt>Lecture time</dt><dd>{Math.round(lectures.watched)} <small>of {Math.round(lectures.duration)} min</small></dd></div>
-        </dl>
-      )}
       <StudyTabs tabs={tabs} initialTab={initialTab} label="Study sections" />
     </Page>
   );

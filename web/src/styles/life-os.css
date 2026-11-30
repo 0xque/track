@@ -205,9 +205,9 @@
   font: inherit;
   font-size: 15px;
 }
-.tk-palette.track-theme .tk-palette-field input:focus-visible {
-  /* The caret shows the focused field without drawing a ring across the dialog. */
-  outline: none;
+.track-theme .tk-palette .tk-palette-field input:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: -3px;
 }
 .tk-palette-field input::placeholder {
   color: var(--text-3);
@@ -246,7 +246,7 @@
 .tk-palette-option[data-active] .tk-palette-enter { visibility: visible; }
 @media (forced-colors: active) {
   .tk-palette-option[data-active] { outline: 2px solid Highlight; outline-offset: -2px; }
-  .tk-palette.track-theme .tk-palette-field input:focus-visible { outline: 2px solid Highlight; }
+  .track-theme .tk-palette .tk-palette-field input:focus-visible { outline: 2px solid Highlight; }
 }
 .tk-palette-label {
   min-width: 0;

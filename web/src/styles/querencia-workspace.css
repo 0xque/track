@@ -20,7 +20,7 @@
   --font-ui-mono: "Geist Mono";
 }
 
-/* Map existing Track styles to Querencia within the signed-in shell. */
+/* Map existing Track styles at the document root, including portaled menus. */
 .track-theme[data-gallery-theme] {
   /* Track uses neutral ink for interactive chrome in both themes. Keep
      semantic success/warning/error separate from selection and focus. */
@@ -33,7 +33,12 @@
   --color-text-primary: #f2f2f2;
   --color-text-secondary: #b7b7b7;
   --color-text-tertiary: #9b9b9b;
+  --color-border-default: rgb(255 255 255 / .09);
+  --color-border-strong: rgb(255 255 255 / .18);
   --color-border-control: #858585;
+  --color-action-primary: #f2f2f2;
+  --color-action-on-primary: #0a0a0a;
+  --color-action-hover: #fff;
   --color-status-success: #9cd6a5;
   --color-focus: #f2f2f2;
   --surface-0: var(--color-surface-canvas);
@@ -77,11 +82,14 @@
   --duration-fast: var(--motion-fast);
   --ease-out: var(--ease-enter);
 
+  scrollbar-color: var(--line-strong) transparent;
+}
+
+.track-shell, .tk-palette {
   color: var(--text-1);
   font-family: var(--font-sans);
   font-size: var(--font-size-body-md);
   line-height: var(--line-height-body);
-  scrollbar-color: var(--line-strong) transparent;
 }
 .track-theme[data-gallery-theme="light"] {
   --color-surface-canvas: #fafafa;
@@ -91,7 +99,15 @@
   --color-text-primary: #181818;
   --color-text-secondary: #454545;
   --color-text-tertiary: #5d5d5d;
+  --color-border-default: rgb(0 0 0 / .14);
+  --color-border-strong: rgb(0 0 0 / .26);
   --color-border-control: #737373;
+  --color-action-primary: #181818;
+  --color-action-on-primary: #fff;
+  --color-action-hover: #343434;
+  --color-control-fill: rgb(0 0 0 / .06);
+  --color-control-hover: rgb(0 0 0 / .10);
+  --color-control-selected: rgb(0 0 0 / .14);
   --color-status-success: #23653b;
   --color-focus: #181818;
 }

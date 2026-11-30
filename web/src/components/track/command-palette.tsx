@@ -281,7 +281,7 @@ function PaletteBody({ onDone }: { onDone: () => void }) {
   );
 }
 
-export function CommandPalette({ theme }: { theme: "dark" | "light" }) {
+export function CommandPalette() {
   const [open, setOpen] = useState(false);
 
   useEffect(() => {
@@ -297,7 +297,7 @@ export function CommandPalette({ theme }: { theme: "dark" | "light" }) {
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogContent className="tk-palette track-theme q-theme" data-gallery-theme={theme} showCloseButton={false}>
+      <DialogContent className="tk-palette" showCloseButton={false}>
         <DialogTitle className="tk-sr-only">Search and navigate</DialogTitle>
         <DialogDescription className="tk-sr-only">
           Find records, jump to a page, or create something new.

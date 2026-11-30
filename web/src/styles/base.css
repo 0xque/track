@@ -9,7 +9,7 @@ body {
   text-rendering: optimizeLegibility;
 }
 ::selection {
-  background: rgb(169 203 179 / 28%);
+  background: color-mix(in srgb, var(--accent-ink) 24%, transparent);
 }
 h1,
 h2,
