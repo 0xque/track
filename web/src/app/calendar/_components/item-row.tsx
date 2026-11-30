@@ -42,7 +42,7 @@ export function ItemRow({
         href={href}
         className="cal-item-link"
         prefetch={false}
-        aria-label={`${item.title}, ${SOURCE_NAMES[item.source]}, ${when}${item.editable ? ", edit" : `, open in ${SOURCE_PAGE[item.source]}`}`}
+        aria-label={[item.title, SOURCE_NAMES[item.source], when, ...status, item.editable ? "edit" : `open in ${SOURCE_PAGE[item.source]}`].join(", ")}
       >
         <span className="cal-item-when">
           {showDate ? `${formatShortDate(item.date)} · ` : ""}
