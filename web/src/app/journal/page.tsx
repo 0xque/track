@@ -44,10 +44,16 @@ export default async function JournalPage({ searchParams }: { searchParams: Prom
 
   return (
     <Page
-      kicker="Journal"
+      kicker="Personal"
       title="Journal"
       lede="A few lines a day: what went well, what did not, and how you felt."
     >
+      <Panel title="Write" description="A new entry. Drafts are kept in this browser until you save.">
+        <details className="tk-add" open={summary.entries === 0 && !q && !tag}>
+          <summary>New entry</summary>
+          <JournalComposer mode="create" defaultDate={today} tagHints={tagHints} />
+        </details>
+      </Panel>
       <nav className="tk-chips journal-views" aria-label="Reflection period">
         <Link href={hrefFor("week", q, tag, { view: "week" })} className="tk-chip" aria-current={view === "week" ? "page" : undefined}>
           Week
@@ -56,7 +62,7 @@ export default async function JournalPage({ searchParams }: { searchParams: Prom
           Month
         </Link>
       </nav>
-      <Panel title={`Reflection · ${range.label}`} description={`${range.start} to ${range.end}. Counts and averages of what you recorded.`}>
+      <Panel appearance="section" title={`Reflection · ${range.label}`} description={`${range.start} to ${range.end}. Counts and averages of what you recorded.`}>
         <p className="tk-callout">
           {summary.entries === 0
             ? "No entries in this period yet."
@@ -81,20 +87,14 @@ export default async function JournalPage({ searchParams }: { searchParams: Prom
         ) : null}
       </Panel>
       <SplitPanels>
-        <Panel title="Mood, 14 days">
+        <Panel appearance="section" title="Mood, 14 days">
           <TrendChart data={journalSeries("mood", 14)} color={PALETTE[3]} />
         </Panel>
-        <Panel title="Energy, 14 days">
+        <Panel appearance="section" title="Energy, 14 days">
           <TrendChart data={journalSeries("energy", 14)} color={PALETTE[2]} />
         </Panel>
       </SplitPanels>
-      <Panel title="Write" description="A new entry. Drafts are kept in this browser until you save.">
-        <details className="tk-add" open={summary.entries === 0 && !q && !tag}>
-          <summary>New entry</summary>
-          <JournalComposer mode="create" defaultDate={today} tagHints={tagHints} />
-        </details>
-      </Panel>
-      <Panel title="Entries" description={q || tag ? `Filtered${tag ? ` to tag “${tag}”` : ""}${q ? ` by “${q}”` : ""}.` : "Newest first."}>
+      <Panel appearance="section" title="Entries" description={q || tag ? `Filtered${tag ? ` to tag “${tag}”` : ""}${q ? ` by “${q}”` : ""}.` : "Newest first."}>
         <form action="/journal" method="get" className="journal-search" role="search">
           <input type="hidden" name="view" value={view} />
           {tag ? <input type="hidden" name="tag" value={tag} /> : null}

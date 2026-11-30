@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useState, type KeyboardEvent } from "react";
+import { CornerDownLeft, Search } from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -214,6 +215,7 @@ function PaletteBody({ onDone }: { onDone: () => void }) {
   return (
     <div className="tk-palette-body">
       <div className="tk-palette-field">
+        <Search size={18} strokeWidth={1.6} aria-hidden="true" />
         <input
           type="text"
           role="combobox"
@@ -263,6 +265,7 @@ function PaletteBody({ onDone }: { onDone: () => void }) {
                   >
                     <span className="tk-palette-label">{option.label}</span>
                     <span className="tk-palette-detail">{option.detail}</span>
+                    <CornerDownLeft className="tk-palette-enter" size={14} aria-hidden="true" />
                   </div>
                 );
               })}

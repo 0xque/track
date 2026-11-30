@@ -87,7 +87,7 @@ export default async function ReviewPage({ searchParams }: { searchParams: Param
           </ul>
         </Panel>
       </SplitPanels>
-      <Panel title="Coming up (next 7 days)">
+      <Panel appearance="section" title="Coming up (next 7 days)">
         {upcoming.length === 0 ? (
           <p className="tk-empty">Nothing dated in the next week.</p>
         ) : (

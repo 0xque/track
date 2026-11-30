@@ -23,7 +23,7 @@ export default async function TimelinePage({ searchParams }: { searchParams: Par
 
   return (
     <Page
-      kicker="Timeline"
+      kicker="Personal"
       title="Life timeline"
       lede="Everything you recorded, merged from the other modules. Nothing here is stored twice or inferred."
     >
@@ -51,6 +51,7 @@ export default async function TimelinePage({ searchParams }: { searchParams: Par
         </form>
       </Panel>
       <Panel
+        appearance="section"
         title={`${events.length} event${events.length === 1 ? "" : "s"}`}
         description={`${shortDay(from)} to ${shortDay(to)}`}
       >

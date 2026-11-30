@@ -53,7 +53,7 @@ export default async function DocumentsPage({ searchParams }: { searchParams: Se
 
   return (
     <Page
-      kicker="Documents"
+      kicker="Personal"
       title="Documents"
       lede="A private vault for the papers you need to find later. Files are stored on this server and downloaded only by you."
     >

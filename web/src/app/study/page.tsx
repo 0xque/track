@@ -1,3 +1,5 @@
+import Link from "next/link";
+import { ArrowUpRight } from "lucide-react";
 import { Page } from "@/components/track/page";
 import { todayStr } from "@/lib/dates";
 import { lectureProgress } from "@/lib/queries";
@@ -63,12 +65,13 @@ export default async function StudyPage({ searchParams }: Props) {
     label: `${row.name} (${row.subject})`,
   }));
   const overrides = loadActiveOverrides(today);
+  const upcomingExams = loadUpcomingExams(today);
   const plan = recommendRevisions({
     chapters: chapterRows,
     prereqs: loadPrereqEdges(),
     revisions: loadPlannerRevisions(),
     mistakes: loadRecentMistakes(today),
-    exams: loadUpcomingExams(today),
+    exams: upcomingExams,
     overrides,
     today,
     availableMinutes: budget,
@@ -112,10 +115,18 @@ export default async function StudyPage({ searchParams }: Props) {
 
   return (
     <Page
-      kicker="Study HQ"
+      kicker="Learning"
       title="Study HQ"
-      lede={`Boards and JEE, tracked by what you can actually solve. ${lectures.count} lectures logged, ${Math.round(lectures.watched)} of ${Math.round(lectures.duration)} min watched.`}
+      lede="Review what you know, then decide what to study next."
+      actions={<Link href="/study?tab=plan" className="q-button" data-variant="primary">Study plan <ArrowUpRight size={16} aria-hidden="true" /></Link>}
     >
+      {initialTab === "overview" && (
+        <dl className="study-brief" aria-label="Study at a glance">
+          <div><dt>Upcoming exams</dt><dd>{upcomingExams.length}</dd></div>
+          <div><dt>Chapters tracked</dt><dd>{chapterRows.length}</dd></div>
+          <div><dt>Lecture time</dt><dd>{Math.round(lectures.watched)} <small>of {Math.round(lectures.duration)} min</small></dd></div>
+        </dl>
+      )}
       <StudyTabs tabs={tabs} initialTab={initialTab} label="Study sections" />
     </Page>
   );

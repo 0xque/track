@@ -92,7 +92,7 @@ function NotesTab({
     <>
       <NoteQuickCapture collections={collections} autoFocus={autoFocus} />
       <NoteFilterBar filters={filters} tags={noteTags()} collections={collections} />
-      <Panel title="Notes" description={`${result.page.total} ${result.page.total === 1 ? "note" : "notes"}. Pinned notes come first.`}>
+      <Panel appearance="section" title="Notes" description={`${result.page.total} ${result.page.total === 1 ? "note" : "notes"}. Pinned notes come first.`}>
         <NoteList rows={result.rows} page={result.page} buildHref={(next) => hrefFor({ page: next })} />
       </Panel>
     </>
@@ -126,7 +126,7 @@ function BookmarksTab({
     <>
       <BookmarkQuickCapture collections={collections} />
       <BookmarkFilterBar filters={filters} tags={bookmarkTags()} collections={collections} />
-      <Panel title="Bookmarks" description={`${result.page.total} saved. Only the address is stored; nothing is fetched.`}>
+      <Panel appearance="section" title="Bookmarks" description={`${result.page.total} saved. Only the address is stored; nothing is fetched.`}>
         <BookmarkList rows={result.rows} collections={collections} page={result.page} buildHref={(next) => hrefFor({ page: next })} />
       </Panel>
     </>
@@ -139,7 +139,7 @@ function CollectionsTab({ raw, page }: { raw: RawParams; page: number }) {
   return (
     <>
       <CollectionCreateForm />
-      <Panel title="Collections" description="Open one to see its notes. Deleting a collection keeps its notes and bookmarks, unfiled.">
+      <Panel appearance="section" title="Collections" description="Open one to see its notes. Deleting a collection keeps its notes and bookmarks, unfiled.">
         {result.rows.length === 0 ? (
           <p className="tk-empty">No collections yet. Create one above to group notes and bookmarks.</p>
         ) : (

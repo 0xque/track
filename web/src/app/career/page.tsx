@@ -46,7 +46,7 @@ export default async function CareerPage({ searchParams }: { searchParams: Searc
 
   return (
     <Page
-      kicker="Career"
+      kicker="Work"
       title="Career"
       lede="Applications, scholarships, competitions and the milestones you have reached. Deadlines also appear on the calendar."
     >
