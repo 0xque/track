@@ -161,7 +161,7 @@ private fun FocusPanel(seconds: Long, selected: Int, onEnd: () -> Unit) {
     ) {
         Text("FOCUS IS ON", TrackType.Label, Modifier.semantics { heading() })
         Text("${seconds / 60}:${(seconds % 60).toString().padStart(2, '0')}", TrackType.Number)
-        Text("$selected apps ask before opening. Open once keeps your timer running.", TrackType.Small)
+        Text("$selected ${if (selected == 1) "app asks" else "apps ask"} before opening. Open once keeps your timer running.", TrackType.Small)
         MobileCommand("End focus", onEnd)
     }
 }

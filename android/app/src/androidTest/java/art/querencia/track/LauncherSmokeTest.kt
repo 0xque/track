@@ -239,7 +239,10 @@ class LauncherSmokeTest {
         waitForHome()
         compose.onNodeWithContentDescription("Settings").performScrollTo().performClick()
         compose.onNodeWithText("Hidden apps").performScrollTo().performClick()
-        compose.onNodeWithContentDescription("Show ${fixture.label} in the app drawer").performScrollTo().assertIsDisplayed()
+        // At 200% text the preceding launcher-settings item is taller than the
+        // viewport. Scroll the LazyColumn to the distinct restoration row.
+        compose.onNode(hasScrollAction()).performScrollToNode(hasContentDescription("Show ${fixture.label} in the app drawer"))
+        compose.onNodeWithContentDescription("Show ${fixture.label} in the app drawer").assertIsDisplayed()
         capture("settings-hidden-app")
         compose.onNodeWithContentDescription("Show ${fixture.label} in the app drawer").performClick()
         assertFalse(fixture.packageName in app.prefs.hidden)

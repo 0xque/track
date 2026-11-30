@@ -98,7 +98,7 @@ internal fun DrawerScene(
             DrawerGeometry(constraints.maxHeight.toFloat(), safeTop.toFloat(), density.density)
         }
         Box(
-            Modifier.fillMaxSize()
+            Modifier.fillMaxSize().background(Color.Black)
                 .onGloballyPositioned { handles.viewport = it }
                 .drawerDrag(motion, geometry, handles, systemGestures, layoutDirection, enabled),
         ) {

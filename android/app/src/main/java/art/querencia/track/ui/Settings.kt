@@ -186,7 +186,11 @@ fun SettingsScreen(
                 Divider()
                 SettingRow(
                     "Hidden apps",
-                    if (hiddenApps.isEmpty()) "No apps hidden from the drawer" else "${hiddenApps.size} apps hidden from the drawer",
+                    when (hiddenApps.size) {
+                        0 -> "No apps hidden from the drawer"
+                        1 -> "1 app hidden from the drawer"
+                        else -> "${hiddenApps.size} apps hidden from the drawer"
+                    },
                     if (hiddenExpanded) "Close" else "Show",
                     expanded = hiddenExpanded,
                     onClick = { hiddenExpanded = !hiddenExpanded },
@@ -220,7 +224,7 @@ fun SettingsScreen(
                 Divider()
                 SettingRow(
                     "Focus protection",
-                    if (focusActive) "Session active · $selectedCount apps selected" else "Choose which apps need a pause",
+                    if (focusActive) "Session active · $selectedCount ${if (selectedCount == 1) "app" else "apps"} selected" else "Choose which apps need a pause",
                     if (focusExpanded) "Close" else "Choose",
                     expanded = focusExpanded,
                     onClick = { focusExpanded = !focusExpanded },
