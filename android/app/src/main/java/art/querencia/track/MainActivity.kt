@@ -33,6 +33,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -133,11 +134,14 @@ private fun TrackRoot(vm: HomeViewModel, app: TrackApp, packagesVersion: Int, ho
     var persistenceError by remember { mutableStateOf(false) }
     val window = (LocalContext.current as? Activity)?.window
     val view = LocalView.current
+    // Observe the transition here: a state read made only inside SideEffect
+    // would not schedule it when the drawer opens or closes.
+    val drawerVisible by remember(drawerMotion) { derivedStateOf { drawerMotion.visible } }
     SideEffect {
         window?.let {
             WindowCompat.getInsetsController(it, view).apply {
                 isAppearanceLightStatusBars = settingsOpen
-                isAppearanceLightNavigationBars = settingsOpen || drawerMotion.visible
+                isAppearanceLightNavigationBars = settingsOpen || drawerVisible
             }
         }
     }
