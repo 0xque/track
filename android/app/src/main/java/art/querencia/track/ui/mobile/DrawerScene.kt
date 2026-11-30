@@ -88,12 +88,17 @@ internal fun DrawerScene(
     val keyboard = LocalSoftwareKeyboardController.current
     val focus = LocalFocusManager.current
     var wasOpen by remember { mutableStateOf(false) }
-    LaunchedEffect(target) {
-        if (target == DrawerAnchor.Closed && wasOpen) {
+    var wasVisible by remember { mutableStateOf(false) }
+    LaunchedEffect(visible, target) {
+        // A partial pointer drag is already modal even before its target changes.
+        // Clear existing Home focus once on entry, not on the initial closed scene.
+        if (visible && !wasVisible) focus.clearFocus(force = true)
+        if ((target == DrawerAnchor.Closed && wasOpen) || (!visible && wasVisible)) {
             focus.clearFocus(force = true)
             keyboard?.hide()
         }
         wasOpen = target == DrawerAnchor.Open
+        wasVisible = visible
     }
     BoxWithConstraints(
         Modifier.fillMaxSize().background(if (visible) sheet else canvas).navigationBarsPadding().clipToBounds(),

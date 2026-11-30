@@ -16,12 +16,14 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithText
@@ -377,6 +379,9 @@ class LauncherSmokeTest {
 
     @Test fun drawerFollowsTheHeldPointerAndCancellationReturnsHome() {
         launchAndExplore()
+        InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(KeyEvent.KEYCODE_TAB)
+        compose.waitForIdle()
+        assertTrue("A real keyboard event should focus a Home control", compose.onAllNodes(isFocused()).fetchSemanticsNodes().isNotEmpty())
         val root = compose.onRoot().fetchSemanticsNode().boundsInRoot
         val handle = compose.onNodeWithContentDescription("Open app drawer").fetchSemanticsNode().boundsInRoot
         val start = handle.center - root.topLeft
@@ -389,6 +394,7 @@ class LauncherSmokeTest {
             moveTo(start + Offset(0f, -firstDistance), delayMillis = 160)
         }
         val firstTop = compose.onNodeWithText("App drawer").fetchSemanticsNode().boundsInRoot.top
+        assertTrue("A partial modal drawer must clear the previous Home focus", compose.onAllNodes(isFocused()).fetchSemanticsNodes().isEmpty())
         assertTrue("The drawer must still be partially open while held", firstTop > root.center.y)
         capture("drawer-partial-drag")
         compose.onRoot().performTouchInput {
@@ -419,9 +425,15 @@ class LauncherSmokeTest {
 
         val density = app.resources.displayMetrics.density
         val root = compose.onRoot().fetchSemanticsNode().boundsInRoot
+        // The warmed drawer remains in the unmerged implementation tree while
+        // offscreen. Measure the visible Favorite, not its offscreen app label.
+        fun favoriteLabel(label: String) = compose.onNode(
+            hasText(label) and SemanticsMatcher("inside the Home viewport") { it.boundsInRoot.overlaps(root) },
+            useUnmergedTree = true,
+        )
         val firstRow = compose.onNode(hasText(fixture.label) and hasClickAction() and !hasSetTextAction()).fetchSemanticsNode().boundsInRoot
         val secondRow = compose.onNode(hasText(second.label) and hasClickAction() and !hasSetTextAction()).fetchSemanticsNode().boundsInRoot
-        val firstTextTop = compose.onNodeWithText(fixture.label, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.top
+        val firstTextTop = favoriteLabel(fixture.label).fetchSemanticsNode().boundsInRoot.top
         // The native grip is the 48 dp trailing sibling of this measured activation row.
         val start = Offset(firstRow.right + 24f * density, firstRow.center.y) - root.topLeft
         val touchSlop = android.view.ViewConfiguration.get(app).scaledTouchSlop.toFloat()
@@ -434,13 +446,13 @@ class LauncherSmokeTest {
             moveTo(start + Offset(0f, travel / 2), delayMillis = 120)
             moveTo(end, delayMillis = 120)
         }
-        val previewTop = compose.onNodeWithText(fixture.label, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.top
+        val previewTop = favoriteLabel(fixture.label).fetchSemanticsNode().boundsInRoot.top
         assertTrue("The favorite row must follow the held grip", previewTop > firstTextTop + secondRow.height / 2)
         assertEquals("A preview must not write the saved order", original, app.prefs.dock)
         capture("favorites-drag-preview")
         compose.onRoot().performTouchInput { cancel() }
         assertEquals(original, app.prefs.dock)
-        val restoredTop = compose.onNodeWithText(fixture.label, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.top
+        val restoredTop = favoriteLabel(fixture.label).fetchSemanticsNode().boundsInRoot.top
         assertEquals("Cancellation must restore the original row position", firstTextTop, restoredTop, 3f)
         capture("favorites-drag-cancelled")
 
@@ -456,8 +468,8 @@ class LauncherSmokeTest {
         compose.onNode(hasScrollAction()).performScrollToNode(hasText("FAVORITES"))
         waitForApp()
         compose.onNode(hasScrollAction()).performScrollToNode(hasText(fixture.label) and hasClickAction() and !hasSetTextAction())
-        val secondAfter = compose.onNodeWithText(second.label, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.top
-        val firstAfter = compose.onNodeWithText(fixture.label, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.top
+        val secondAfter = favoriteLabel(second.label).fetchSemanticsNode().boundsInRoot.top
+        val firstAfter = favoriteLabel(fixture.label).fetchSemanticsNode().boundsInRoot.top
         assertTrue("The dropped order must survive recreation", secondAfter < firstAfter)
         capture("favorites-drop-restored")
 
