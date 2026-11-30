@@ -9,15 +9,36 @@ class Prefs(context: Context) {
     private val sp = context.getSharedPreferences("track", Context.MODE_PRIVATE)
     private val resolver = context.applicationContext.contentResolver
 
-    var serverUrl: String
+    val serverUrl: String
         get() = sp.getString("server", DEFAULT_SERVER) ?: DEFAULT_SERVER
-        set(v) = sp.edit { putString("server", v.trim().trimEnd('/')) }
 
-    var token: String?
+    val token: String?
         get() = sp.getString("token", null)?.let(SecretStore::decrypt)
-        set(v) = sp.edit {
-            if (v.isNullOrBlank()) remove("token") else putString("token", SecretStore.encrypt(v.trim()))
+
+    /** Cache and pending edits keep their owner even when its credential is removed. */
+    val boundServer: String
+        get() = sp.getString("bound_server", null) ?: serverUrl
+
+    /** Called under SyncManager's mutex only after an authenticated, valid snapshot. */
+    internal fun saveConnection(connection: TrackConnection) {
+        val previous = boundServer
+        require(previous.isBlank() || TrackConnection.origin(previous) == connection.origin) {
+            "This install's local data belongs to its existing server."
         }
+        val encrypted = SecretStore.encrypt(connection.token)
+        check(sp.edit().putString("server", connection.origin)
+            .putString("bound_server", connection.origin).putString("token", encrypted).commit()) {
+            "Couldn't save this connection."
+        }
+    }
+
+    /** Disconnecting stops uploads; it never reassigns local rows or unsent edits. */
+    internal fun disconnect() {
+        val previous = boundServer
+        val edit = sp.edit().remove("server").remove("token")
+        if (previous.isNotBlank()) edit.putString("bound_server", previous)
+        check(edit.commit()) { "Couldn't disconnect. Try again." }
+    }
 
     /** Line-style (monochrome) icons instead of the app's coloured ones. */
     var monoIcons: Boolean

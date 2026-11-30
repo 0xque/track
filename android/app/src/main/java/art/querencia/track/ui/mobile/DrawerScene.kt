@@ -92,7 +92,7 @@ internal fun DrawerScene(
         wasOpen = target == DrawerAnchor.Open
     }
     BoxWithConstraints(
-        Modifier.fillMaxSize().background(Color.Black).navigationBarsPadding().clipToBounds(),
+        Modifier.fillMaxSize().background(if (visible) LauncherPaper else Color.Black).navigationBarsPadding().clipToBounds(),
     ) {
         val geometry = remember(constraints.maxHeight, safeTop, density.density) {
             DrawerGeometry(constraints.maxHeight.toFloat(), safeTop.toFloat(), density.density)

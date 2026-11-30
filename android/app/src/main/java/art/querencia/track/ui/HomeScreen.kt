@@ -172,6 +172,7 @@ private fun SyncLine(today: TodayView, sync: SyncState) {
         sync is SyncState.Local -> "On this phone · pairing is optional"
         sync is SyncState.Failed -> "Offline · changes stay on this phone"
         sync is SyncState.Running -> "Syncing…"
+        sync is SyncState.Waiting -> sync.report.message
         today.lastSync == null -> "On this phone · ready to sync"
         else -> {
             val ago = runCatching { Duration.between(Instant.parse(today.lastSync), Instant.now()).toMinutes() }.getOrDefault(0)

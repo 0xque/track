@@ -114,9 +114,169 @@ fn ack_clears_confirmed_and_rejected_but_keeps_retryable() {
         {"opId": ids[1], "ok": false, "error": "Not allowed."},
         {"opId": ids[2], "ok": false, "error": "Server error."}
     ]});
-    let s = e.ack(reply.to_string()).unwrap();
+    let s = e.ack(pending.to_string(), reply.to_string()).unwrap();
     assert_eq!((s.applied, s.rejected, s.will_retry), (1, 1, 1));
     assert_eq!(e.pending_count().unwrap(), 1);
+}
+
+#[test]
+fn pull_and_ack_reject_partial_data_without_erasing_cache_or_outbox() {
+    let e = engine();
+    e.apply_pull(snapshot()).unwrap();
+    e.set_task_status(1, "Doing".into()).unwrap();
+    e.set_task_status(2, "Doing".into()).unwrap();
+    let batch = e.pending_ops(50).unwrap();
+    let ops: serde_json::Value = serde_json::from_str(&batch).unwrap();
+    let id = ops["ops"][0]["opId"].as_str().unwrap();
+    let other = ops["ops"][1]["opId"].as_str().unwrap();
+    for reply in [
+        json!({"results":[{"opId":id,"ok":true}]}),
+        json!({"results":[{"opId":id,"ok":true},{"opId":id,"ok":false,"error":"bad"}]}),
+        json!({"results":[{"opId":id,"ok":true},{"opId":"foreign","ok":true}]}),
+        json!({"results":[{"opId":id,"ok":true},{"opId":other}]}),
+    ] {
+        assert!(e.ack(batch.clone(), reply.to_string()).is_err());
+        assert_eq!(e.pending_count().unwrap(), 2);
+    }
+    let mut partial: serde_json::Value = serde_json::from_str(&snapshot()).unwrap();
+    partial["data"].as_object_mut().unwrap().remove("chapters");
+    assert!(e.apply_pull(partial.to_string()).is_err());
+    let mut empty_valid: serde_json::Value = serde_json::from_str(&snapshot()).unwrap();
+    empty_valid["data"]["tasks"] = json!([]);
+    e.validate_pull(empty_valid.to_string()).unwrap();
+
+    assert!(!e.tasks(TODAY.into(), false).unwrap().is_empty());
+    assert_eq!(e.pending_count().unwrap(), 2);
+}
+
+#[test]
+fn task_completion_waits_for_create_id_and_keeps_server_identity() {
+    let e = engine();
+    e.apply_pull(snapshot()).unwrap();
+    e.add_task("Offline then done".into(), "Medium".into(), None, None).unwrap();
+    let temporary = e.tasks(TODAY.into(), true).unwrap().into_iter()
+        .find(|task| task.title == "Offline then done").unwrap().id;
+    assert!(temporary < 0);
+    e.set_task_status(temporary, "Done".into()).unwrap();
+    assert_eq!(e.pending_count().unwrap(), 2);
+
+    let create = e.pending_ops(50).unwrap();
+    let batch: serde_json::Value = serde_json::from_str(&create).unwrap();
+    let ops = batch["ops"].as_array().unwrap();
+    assert_eq!(ops.len(), 1);
+    assert_eq!(ops[0]["op"], "create");
+    let id = ops[0]["opId"].as_str().unwrap();
+    let missing_id = json!({"results": [{"opId": id, "ok": true}]}).to_string();
+    assert!(e.ack(create.clone(), missing_id).is_err());
+    assert_eq!(e.pending_count().unwrap(), 2);
+
+    let canonical = 50;
+    assert_eq!(e.ack(create, json!({"results": [{"opId": id, "ok": true, "id": canonical}]}).to_string()).unwrap().applied, 1);
+    let row = e.tasks(TODAY.into(), true).unwrap().into_iter().find(|task| task.title == "Offline then done").unwrap();
+    assert_eq!(row.id, canonical);
+    assert_eq!(row.status, "Done");
+    // A tap from a stale view takes the same durable alias.
+    e.set_task_status(temporary, "Doing".into()).unwrap();
+    let ready: serde_json::Value = serde_json::from_str(&e.pending_ops(50).unwrap()).unwrap();
+    let ops = ready["ops"].as_array().unwrap();
+    assert_eq!(ops.len(), 2);
+    assert!(ops.iter().all(|op| op["id"] == canonical));
+    assert_eq!(ops[0]["value"], "Done");
+    assert_eq!(ops[1]["value"], "Doing");
+}
+
+#[test]
+fn create_without_canonical_id_stays_editable_and_queued() {
+    let e = engine();
+    e.add_task("Awaiting identity".into(), "Low".into(), None, None).unwrap();
+    let temporary = e.tasks(TODAY.into(), true).unwrap()[0].id;
+    let create = e.pending_ops(50).unwrap();
+    let batch: serde_json::Value = serde_json::from_str(&create).unwrap();
+    let id = batch["ops"][0]["opId"].as_str().unwrap();
+
+    // A legacy server can acknowledge a replay without its original row ID.
+    // Keep the create even when there are no dependent edits yet.
+    assert!(e.ack(create.clone(), json!({"results": [{"opId": id, "ok": true}]}).to_string()).is_err());
+    assert_eq!(e.pending_count().unwrap(), 1);
+    assert_eq!(e.tasks(TODAY.into(), true).unwrap()[0].id, temporary);
+    e.set_task_status(temporary, "Done".into()).unwrap();
+    assert_eq!(e.pending_count().unwrap(), 2);
+    assert_eq!(e.pending_ops(50).unwrap(), create);
+}
+
+#[test]
+fn lost_create_ack_retries_same_identity_after_restart_and_preserves_completion() {
+    let nonce = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos();
+    let dir = std::env::temp_dir().join(format!("track-lost-ack-{}-{nonce}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("t.db").to_string_lossy().to_string();
+    let (temporary, request) = {
+        let e = Engine::open(path.clone()).unwrap();
+        e.apply_pull(snapshot()).unwrap();
+        e.add_task("Completed offline".into(), "High".into(), None, None).unwrap();
+        let temporary = e.tasks(TODAY.into(), true).unwrap().into_iter()
+            .find(|task| task.title == "Completed offline").unwrap().id;
+        e.set_task_status(temporary, "Done".into()).unwrap();
+        (temporary, e.pending_ops(50).unwrap())
+        // The server commits this create, but the response never reaches us.
+    };
+
+    let canonical = 77;
+    {
+        let e = Engine::open(path.clone()).unwrap();
+        assert_eq!(e.pending_count().unwrap(), 2);
+        assert_eq!(e.pending_ops(50).unwrap(), request);
+        let batch: serde_json::Value = serde_json::from_str(&request).unwrap();
+        assert_eq!(batch["ops"].as_array().unwrap().len(), 1);
+        let id = batch["ops"][0]["opId"].as_str().unwrap();
+        // The idempotent retry returns the original canonical ID, not a new row.
+        e.ack(request.clone(), json!({"results": [{"opId": id, "ok": true, "id": canonical}]}).to_string()).unwrap();
+        assert_eq!(e.pending_count().unwrap(), 1);
+    }
+
+    {
+        let e = Engine::open(path).unwrap();
+        // Both the queued completion and the alias survive process restart.
+        // A late UI tap using its pre-sync ID must still address the same row.
+        e.set_task_status(temporary, "Done".into()).unwrap();
+        let completion = e.pending_ops(50).unwrap();
+        let batch: serde_json::Value = serde_json::from_str(&completion).unwrap();
+        let edits = batch["ops"].as_array().unwrap();
+        assert_eq!(edits.len(), 2);
+        assert!(edits.iter().all(|op| op["op"] == "set" && op["id"] == canonical && op["value"] == "Done"));
+        let results: Vec<_> = edits.iter().map(|op| json!({"opId": op["opId"], "ok": true, "id": canonical})).collect();
+        assert_eq!(e.ack(completion, json!({"results": results}).to_string()).unwrap().applied, 2);
+        assert_eq!(e.pending_count().unwrap(), 0);
+
+        let mut confirmed: serde_json::Value = serde_json::from_str(&snapshot()).unwrap();
+        confirmed["data"]["tasks"].as_array_mut().unwrap().push(json!({
+            "id": canonical, "title": "Completed offline", "status": "Done", "priority": "High", "due": null
+        }));
+        e.apply_pull(confirmed.to_string()).unwrap();
+        let matches: Vec<_> = e.tasks(TODAY.into(), true).unwrap().into_iter()
+            .filter(|task| task.title == "Completed offline").collect();
+        assert_eq!(matches.len(), 1);
+        assert_eq!((matches[0].id, matches[0].status.as_str(), matches[0].unsynced), (canonical, "Done", false));
+    }
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn unsynced_task_delete_is_deferred_and_create_refusal_counts_dependents() {
+    let e = engine();
+    e.apply_pull(snapshot()).unwrap();
+    e.add_task("Cancelled offline".into(), "Low".into(), None, None).unwrap();
+    let temporary = e.tasks(TODAY.into(), true).unwrap().into_iter()
+        .find(|task| task.title == "Cancelled offline").unwrap().id;
+    e.delete_task(temporary).unwrap();
+    let create = e.pending_ops(50).unwrap();
+    let batch: serde_json::Value = serde_json::from_str(&create).unwrap();
+    assert_eq!(batch["ops"].as_array().unwrap().len(), 1);
+    let id = batch["ops"][0]["opId"].as_str().unwrap();
+    let reply = json!({"results": [{"opId": id, "ok": false, "error":"Not allowed."}]});
+    assert_eq!(e.ack(create, reply.to_string()).unwrap().rejected, 2);
+    assert_eq!(e.pending_count().unwrap(), 0);
+    assert!(e.tasks(TODAY.into(), true).unwrap().iter().all(|task| task.title != "Cancelled offline"));
 }
 
 #[test]
@@ -124,8 +284,9 @@ fn queued_focus_isnt_double_counted_after_confirmation() {
     let e = engine();
     e.apply_pull(snapshot()).unwrap();
     e.log_focus(TODAY.into(), None, 20, 0).unwrap();
-    let id = serde_json::from_str::<serde_json::Value>(&e.pending_ops(5).unwrap()).unwrap()["ops"][0]["opId"].as_str().unwrap().to_string();
-    e.ack(json!({"results": [{"opId": id, "ok": true}]}).to_string()).unwrap();
+    let pending = e.pending_ops(5).unwrap();
+    let id = serde_json::from_str::<serde_json::Value>(&pending).unwrap()["ops"][0]["opId"].as_str().unwrap().to_string();
+    e.ack(pending, json!({"results": [{"opId": id, "ok": true}]}).to_string()).unwrap();
 
     // The next pull reports the server's updated total.
     let mut snap: serde_json::Value = serde_json::from_str(&snapshot()).unwrap();

@@ -12,7 +12,7 @@ internal class DrawerGeometry(
     safeTopPx: Float,
     density: Float,
 ) {
-    val openTopPx = maxOf(safeTopPx, minOf(80f * density, closedTopPx * 0.14f))
+    val openTopPx = maxOf(safeTopPx, minOf(54f * density, closedTopPx * 0.14f))
         .coerceIn(0f, closedTopPx)
     val travelPx = closedTopPx - openTopPx
     val flingThresholdPx = 720f * density

@@ -63,8 +63,8 @@ Changing a person's phone default launcher requires their explicit approval.
 
 `android/scripts/https-fixture.py` implements a small synthetic pull/push contract
 with stable operation acknowledgements. It tests the APK's real transport and
-Settings flow; it is not the production Track server and does not claim to test
-PR #80's retry-loss fixes.
+Settings flow; it is not the production Track server. Client recovery tests are recorded
+separately from the real server migration/API regression tests.
 
 Generate a private CA, a localhost certificate with a localhost SAN, and a random
 24+ character token in a private directory outside the repository. Pass paths,
@@ -89,3 +89,13 @@ For an offline check, stop the fixture or remove the emulator's port reversal,
 add a task, force-stop/relaunch Track, then restore the fixture and request sync.
 Check both the local list and fixture state. Do not publish credentials in logs,
 UI dumps, screenshots or a pull request.
+
+## Legacy acknowledgement limitation
+
+Server migration 206 records canonical task IDs for new operation acknowledgements
+and their retries. It preserves older `api_ops` records whose task ID was never
+stored; upgrading cannot recover that missing mapping. If an older server already
+committed a create and its acknowledgement was lost, the launcher keeps its local
+task and pending edits instead of guessing an ID or creating a duplicate. Those
+legacy changes may need manual reconciliation. Do not clear app storage to resolve
+this case until the local work has been backed up or reconciled.

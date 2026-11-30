@@ -137,7 +137,7 @@ private fun TrackRoot(vm: HomeViewModel, app: TrackApp, packagesVersion: Int, ho
         window?.let {
             WindowCompat.getInsetsController(it, view).apply {
                 isAppearanceLightStatusBars = settingsOpen
-                isAppearanceLightNavigationBars = settingsOpen
+                isAppearanceLightNavigationBars = settingsOpen || drawerMotion.visible
             }
         }
     }
@@ -284,7 +284,8 @@ private fun TrackRoot(vm: HomeViewModel, app: TrackApp, packagesVersion: Int, ho
                 prefs = app.prefs,
                 hiddenApps = apps.filter { it.packageName in hidden },
                 contentPadding = PaddingValues(top = safeTop + 16.dp, bottom = 24.dp),
-                onSyncNow = vm::syncNow,
+                onPairAndSync = vm::pairAndSync,
+                onDisconnect = vm::disconnect,
                 onUnhide = { a -> hidden = hidden - a.packageName; app.prefs.hidden = hidden },
                 mono = mono,
                 onMono = { mono = it; app.prefs.monoIcons = it },

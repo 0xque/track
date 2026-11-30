@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Disposable HTTPS contract fixture for an isolated Android emulator.
 
-Uses only synthetic data. This checks the launcher's real TLS/pairing/UI path,
-not the production server or the retry-loss fixes in the separate PR #80.
+Uses only synthetic data. This checks the launcher's real TLS/pairing/UI path
+and stable create acknowledgements; it is not the production Track server.
 Requires externally generated --cert, --key and --token-file. Never logs tokens,
 Authorization headers, request bodies or private keys. Bind is loopback-only;
 reach https://localhost:8443 with `adb reverse tcp:8443 tcp:8443`.
@@ -13,6 +13,7 @@ import hmac
 import http.server
 import json
 import ssl
+import socket
 import threading
 from pathlib import Path
 
@@ -22,6 +23,8 @@ parser.add_argument("--key", type=Path, required=True)
 parser.add_argument("--token-file", type=Path, required=True)
 parser.add_argument("--state", type=Path, required=True)
 parser.add_argument("--port", type=int, default=8443)
+parser.add_argument("--drop-create-ack-once", action="store_true",
+                    help="Persist the first task-create batch, then close its socket before replying.")
 args = parser.parse_args()
 token = args.token_file.read_text().strip()
 if len(token) < 24:
@@ -34,6 +37,7 @@ state = {"tasks": [
 ], "seen": {}, "requests": {"pull": 0, "push": 0}}
 if args.state.exists():
     state = json.loads(args.state.read_text())
+state.setdefault("nextTaskId", max([0] + [t["id"] for t in state["tasks"]]) + 1)
 
 def save():
     args.state.write_text(json.dumps(state, indent=2))
@@ -62,6 +66,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self.reply(404, {"error": "Not found"})
         with lock:
             state["requests"]["pull"] += 1
+            state.setdefault("events", []).append("authenticated pull")
             save()
             self.reply(200, {"ok": True, "serverTime": dt.datetime.now(dt.timezone.utc).isoformat(),
                             "today": dt.date.today().isoformat(), "name": "Test", "focusToday": {"minutes": 0},
@@ -85,6 +90,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         results = []
         with lock:
             state["requests"]["push"] += 1
+            state.setdefault("events", []).append("authenticated push")
             for op in operations:
                 op_id = str(op.get("opId", ""))
                 if op_id in state["seen"]:
@@ -95,7 +101,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     kind = op.get("op")
                     if kind == "create":
                         row = dict(op.get("values", {}))
-                        row["id"] = max([0] + [t["id"] for t in state["tasks"]]) + 1
+                        row["id"] = state["nextTaskId"]
+                        state["nextTaskId"] += 1
                         row.setdefault("status", "To do")
                         row.setdefault("priority", "Medium")
                         state["tasks"].append(row)
@@ -111,6 +118,19 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 state["seen"][op_id] = result
                 results.append(result)
             save()
+            if args.drop_create_ack_once and not state.get("droppedCreateAck") and any(
+                op.get("entity") == "tasks" and op.get("op") == "create" for op in operations
+            ):
+                state["droppedCreateAck"] = True
+                state.setdefault("events", []).append("dropped create acknowledgement")
+                save()
+                self.close_connection = True
+                try:
+                    self.connection.shutdown(socket.SHUT_RDWR)
+                except OSError:
+                    pass
+                self.connection.close()
+                return
             self.reply(200, {"results": results})
 
 server = http.server.ThreadingHTTPServer(("127.0.0.1", args.port), Handler)

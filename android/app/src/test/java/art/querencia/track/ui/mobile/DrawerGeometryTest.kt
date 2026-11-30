@@ -10,7 +10,7 @@ class DrawerGeometryTest {
 
     @Test fun anchorsUseTheViewportAndScaleWithDensity() {
         val dense = DrawerGeometry(closedTopPx = 1600f, safeTopPx = 48f, density = 2f)
-        assertEquals(80f, geometry.sheetTopPx(1f), 0f)
+        assertEquals(54f, geometry.sheetTopPx(1f), 0f)
         assertEquals(800f, geometry.sheetTopPx(0f), 0f)
         assertEquals(2f * geometry.sheetTopPx(0.5f), dense.sheetTopPx(0.5f), 0f)
         assertEquals(2f * geometry.flingThresholdPx, dense.flingThresholdPx, 0f)
@@ -27,7 +27,6 @@ class DrawerGeometryTest {
     @Test fun sheetMovesOnePixelPerFingerPixelDuringADrag() {
         val drag = DrawerDrag(DrawerAnchor.Closed, 0f, geometry)
         drag.move(-180f)
-        assertEquals(0.25f, drag.progress, 0f)
         assertEquals(620f, geometry.sheetTopPx(drag.progress), 0f)
         drag.move(72f)
         assertEquals(692f, geometry.sheetTopPx(drag.progress), 0.001f)
@@ -38,7 +37,7 @@ class DrawerGeometryTest {
         drag.move(-900f)
         assertEquals(1f, drag.progress, 0f)
         drag.move(72f)
-        assertEquals(0.9f, drag.progress, 0.001f)
+        assertEquals(126f, geometry.sheetTopPx(drag.progress), 0.001f)
     }
 
     @Test fun shortAndReversedSlowPullsReturnToTheirOrigin() {

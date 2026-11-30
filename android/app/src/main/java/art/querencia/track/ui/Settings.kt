@@ -9,6 +9,8 @@ import android.provider.Settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,6 +22,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.toggleable
@@ -42,6 +45,8 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.selected
@@ -49,18 +54,20 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import art.querencia.track.data.ApiException
 import art.querencia.track.data.AppEntry
 import art.querencia.track.data.Prefs
 import art.querencia.track.data.PulseStore
 import art.querencia.track.data.PulseWorker
 import art.querencia.track.data.UsageAccess
+import art.querencia.track.data.SyncManager
+import art.querencia.track.data.SyncReport
 import art.querencia.track.ui.mobile.MobileCommand
-import art.querencia.track.ui.mobile.MobileSectionHeading
 import art.querencia.track.ui.mobile.mobileDecorativeHint
 import art.querencia.track.ui.mobile.mobileInputLabel
 import java.net.URI
@@ -72,7 +79,8 @@ fun SettingsScreen(
     prefs: Prefs,
     hiddenApps: List<AppEntry>,
     contentPadding: PaddingValues,
-    onSyncNow: suspend () -> Result<Unit>,
+    onPairAndSync: suspend (String, String) -> Result<SyncReport>,
+    onDisconnect: suspend () -> Result<Unit>,
     onUnhide: (AppEntry) -> Unit,
     mono: Boolean,
     onMono: (Boolean) -> Unit,
@@ -119,6 +127,8 @@ fun SettingsScreen(
     var pulseNotice by remember { mutableStateOf<String?>(null) }
     val selectedCount = if (protectedPackages.isNotEmpty()) protectedPackages.size else protectedApps
     val selectableApps = remember(apps) { apps.distinctBy { it.packageName } }
+    val backInteraction = remember { MutableInteractionSource() }
+    val backFocused by backInteraction.collectIsFocusedAsState()
 
     PaperSurface {
         LazyColumn(
@@ -131,9 +141,18 @@ fun SettingsScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item {
-                MobileCommand("Back", onClose, accessibilityLabel = "Back to Home")
-                Column(Modifier.padding(top = 20.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    MobileSectionHeading("Settings", "Make the launcher yours.")
+                Box(
+                    Modifier.size(48.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .then(if (backFocused) Modifier.border(2.dp, TrackColors.Foreground, RoundedCornerShape(12.dp)) else Modifier)
+                        .clickable(interactionSource = backInteraction, indication = null, role = Role.Button, onClick = onClose)
+                        .semantics { contentDescription = "Back to Home" }
+                        .padding(start = 4.dp),
+                    contentAlignment = Alignment.CenterStart,
+                ) { BackIcon(TrackColors.Foreground) }
+                Column(Modifier.padding(top = 12.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Settings", TrackType.Display.copy(fontSize = 32.sp, lineHeight = 38.sp, fontWeight = FontWeight.Bold), Modifier.semantics { heading() })
+                    Text("Make the launcher yours.", TrackType.Small)
                 }
                 notice?.let { StatusNotice(it) }
             }
@@ -266,44 +285,41 @@ fun SettingsScreen(
                     Field("Track server address", server, { server = it; status = null }, "https://your-track-server", enabled = !busy)
                     Field("Track API token", token, { token = it; status = null }, if (prefs.token.isNullOrBlank()) "Paste your token" else "Saved securely · enter to replace", secret = true, enabled = !busy)
                     MobileCommand(if (busy) "Syncing…" else "Save and sync", enabled = !busy, primary = true, onClick = {
-                        val origin = httpsOrigin(server)
-                        val credential = token.trim().ifEmpty {
-                            if (origin == prefs.serverUrl) prefs.token.orEmpty() else ""
-                        }
-                        when {
-                            origin == null -> status = "Use an HTTPS server address without a path, query, or embedded password."
-                            credential.isBlank() -> status = "Enter your Track API token before connecting."
-                            else -> {
-                                busy = true
-                                status = null
-                                scope.launch {
-                                    try {
-                                        prefs.serverUrl = origin
-                                        prefs.token = credential
-                                        server = origin
+                        busy = true
+                        status = null
+                        scope.launch {
+                            try {
+                                status = onPairAndSync(server, token).fold(
+                                    { report ->
+                                        server = prefs.serverUrl
                                         token = ""
-                                        status = onSyncNow().fold(
-                                            { "Connected. Data synced." },
-                                            { safeSyncMessage(it) },
-                                        )
-                                    } catch (cancelled: CancellationException) {
-                                        throw cancelled
-                                    } catch (_: Exception) {
-                                        status = "Couldn't save this connection. Try again."
-                                    } finally {
-                                        busy = false
-                                    }
-                                }
+                                        "Connected. ${report.message}"
+                                    },
+                                    { error -> SyncManager.messageFor(error) },
+                                )
+                            } catch (cancelled: CancellationException) {
+                                throw cancelled
+                            } catch (_: Exception) {
+                                status = "Couldn't save this connection. Try again."
+                            } finally {
+                                busy = false
                             }
                         }
                     })
                     MobileCommand("Use Track offline", enabled = !busy, onClick = {
-                        prefs.token = null
-                        prefs.serverUrl = ""
-                        server = ""
-                        token = ""
-                        status = "Disconnected. Your local tasks stay on this phone."
-                        scope.launch { onSyncNow() }
+                        busy = true
+                        scope.launch {
+                            try {
+                                status = onDisconnect().fold(
+                                    {
+                                        server = ""
+                                        token = ""
+                                        "Disconnected. Local tasks stay on this phone. Reconnect to the same server to sync them."
+                                    },
+                                    { error -> SyncManager.messageFor(error) },
+                                )
+                            } finally { busy = false }
+                        }
                     })
                     status?.let { StatusNotice(it) }
                 }
@@ -480,10 +496,3 @@ private fun httpsOrigin(value: String): String? = runCatching {
         uri.port !in -1..65535 || uri.port == 0
     ) null else "https://${uri.rawAuthority}"
 }.getOrNull()
-
-private fun safeSyncMessage(error: Throwable): String = when ((error as? ApiException)?.code) {
-    401, 403 -> "Token rejected. Check your Track API token."
-    429 -> "Too many attempts. Try again shortly."
-    503 -> "Track is unavailable or has no API token configured."
-    else -> "Couldn't sync with Track. Check the address and connection, then try again. Local tasks are still on this phone."
-}

@@ -88,10 +88,15 @@ The token is encrypted using a key in Android Keystore. **Use Track offline**
 removes the connection credentials and keeps local tasks. Unpaired automatic
 sync makes no HTTP request and shows a neutral local state.
 
-The separate pairing/outbox reliability PR #80 is not silently copied into this
-launcher change. Its server-switch and lost-acknowledgement handling require
-independent integration/review. Use a disposable known-good server for review;
-do not assume the public Track site is healthy.
+Pairing validates a complete authenticated snapshot before saving credentials
+or sending the outbox. The cache remains bound to the first verified origin,
+including after disconnect, so queued work cannot leak to a different server.
+Offline task IDs are reconciled with server acknowledgements, including retries
+after a lost response. These existing repairs are reused from PR #80 with its
+required server acknowledgement migration; the old UI and LocalFocus timer are
+not copied. Update the Track server with the matching migration before using
+those recovery guarantees. Use a disposable known-good server for review; do not
+assume the public Track site is healthy.
 
 ## Optional Pulse activity tracking
 

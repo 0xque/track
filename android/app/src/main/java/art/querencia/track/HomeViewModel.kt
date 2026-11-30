@@ -3,6 +3,7 @@ package art.querencia.track
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import art.querencia.track.data.SyncReport
 import java.time.LocalDate
 import java.time.LocalTime
 import kotlinx.coroutines.Dispatchers
@@ -62,7 +63,12 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /** Immediate sync that reports the outcome, for the Settings button. */
-    suspend fun syncNow(): Result<Unit> = app.sync.sync()
+    suspend fun syncNow(): Result<SyncReport> = app.sync.sync()
+
+    suspend fun pairAndSync(server: String, typedToken: String): Result<SyncReport> =
+        app.sync.pairAndSync(server, typedToken)
+
+    suspend fun disconnect(): Result<Unit> = app.sync.disconnect()
 
     suspend fun searchTasks(query: String): List<TaskItem> = kotlinx.coroutines.withContext(Dispatchers.Default) {
         if (query.isBlank()) emptyList()

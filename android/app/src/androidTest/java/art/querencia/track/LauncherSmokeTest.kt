@@ -15,6 +15,7 @@ import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.longClick
@@ -72,8 +73,9 @@ class LauncherSmokeTest {
             "These tests reset launcher preferences. Use only a disposable installation and pass -e trackDisposable true."
         }
         app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as TrackApp
-        app.prefs.serverUrl = ""
-        app.prefs.token = null
+        // Only this explicitly disposable installation is reset. Production
+        // credentials can be changed only by the verified sync manager.
+        check(app.getSharedPreferences("track", Context.MODE_PRIVATE).edit().clear().commit())
         app.prefs.welcomeSeen = false
         app.prefs.hidden = emptySet()
         app.prefs.dock = emptyList()
@@ -129,7 +131,7 @@ class LauncherSmokeTest {
 
     private fun waitForApp() {
         compose.waitUntil(10_000) {
-            compose.onAllNodes(hasText(fixture.label) and hasClickAction()).fetchSemanticsNodes().isNotEmpty()
+            compose.onAllNodes(hasText(fixture.label) and hasClickAction() and !hasSetTextAction()).fetchSemanticsNodes().isNotEmpty()
         }
     }
 
@@ -205,7 +207,7 @@ class LauncherSmokeTest {
         compose.onNodeWithContentDescription("Search apps and tasks").assertTextEquals("")
         search(title)
         waitForTasks()
-        compose.onNode(hasText(title) and hasClickAction()).performClick()
+        compose.onNode(hasText(title) and hasClickAction() and !hasSetTextAction()).performClick()
         compose.onNodeWithContentDescription("Mark complete").performScrollTo().performClick()
         compose.waitUntil(10_000) {
             app.engine.tasks(LocalDate.now().toString(), false).none { it.title == title }
@@ -217,20 +219,20 @@ class LauncherSmokeTest {
         openDrawer()
         search(fixture.label)
         waitForApp()
-        compose.onNode(hasText(fixture.label) and hasClickAction()).performTouchInput { longClick() }
+        compose.onNode(hasText(fixture.label) and hasClickAction() and !hasSetTextAction()).performTouchInput { longClick() }
         compose.onNodeWithText("App info").assertIsDisplayed()
         capture("anchored-app-menu")
         back()
         compose.onNodeWithText("App info").assertDoesNotExist()
         compose.onNodeWithContentDescription("Search apps and tasks").assertIsDisplayed()
-        compose.onNode(hasText(fixture.label) and hasClickAction()).performTouchInput { longClick() }
+        compose.onNode(hasText(fixture.label) and hasClickAction() and !hasSetTextAction()).performTouchInput { longClick() }
         compose.onNodeWithText("Add to favorites").performScrollTo().performClick()
         assertTrue(fixture.packageName in app.prefs.dock.orEmpty())
         compose.onNodeWithText("Cancel search").performClick()
         scenario!!.recreate()
         waitForHome()
         waitForApp()
-        compose.onNode(hasText(fixture.label) and hasClickAction()).performScrollTo().performTouchInput { longClick() }
+        compose.onNode(hasText(fixture.label) and hasClickAction() and !hasSetTextAction()).performScrollTo().performTouchInput { longClick() }
         compose.onNodeWithText("Hide from drawer").performScrollTo().performClick()
         assertTrue(fixture.packageName in app.prefs.hidden)
         scenario!!.recreate()
@@ -242,7 +244,7 @@ class LauncherSmokeTest {
         compose.onNodeWithContentDescription("Show ${fixture.label} in the app drawer").performClick()
         assertFalse(fixture.packageName in app.prefs.hidden)
         compose.onNodeWithContentDescription("Back to Home").performScrollTo().performClick()
-        compose.onNode(hasText(fixture.label) and hasClickAction()).performScrollTo().assertIsDisplayed()
+        compose.onNode(hasText(fixture.label) and hasClickAction() and !hasSetTextAction()).performScrollTo().assertIsDisplayed()
         assertEquals(listOf(fixture.packageName), app.prefs.dock)
     }
 
@@ -251,8 +253,8 @@ class LauncherSmokeTest {
         compose.onNodeWithContentDescription("Settings").performScrollTo().performClick()
         compose.onNode(hasScrollAction()).performScrollToNode(hasText("Focus protection"))
         compose.onNodeWithText("Focus protection").performClick()
-        compose.onNode(hasScrollAction()).performScrollToNode(hasText(fixture.label) and hasClickAction())
-        compose.onNode(hasText(fixture.label) and hasClickAction()).performClick()
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText(fixture.label) and hasClickAction() and !hasSetTextAction())
+        compose.onNode(hasText(fixture.label) and hasClickAction() and !hasSetTextAction()).performClick()
         compose.onNode(hasScrollAction()).performScrollToNode(hasContentDescription("15 minute focus session"))
         compose.onNodeWithContentDescription("15 minute focus session").performClick()
         compose.onNode(hasScrollAction()).performScrollToNode(hasContentDescription("Start 15 minute focus protection"))
@@ -268,7 +270,7 @@ class LauncherSmokeTest {
         openDrawer()
         search(fixture.label)
         waitForApp()
-        compose.onNode(hasText(fixture.label) and hasClickAction()).performClick()
+        compose.onNode(hasText(fixture.label) and hasClickAction() and !hasSetTextAction()).performClick()
         compose.onNodeWithContentDescription("Open once anyway").performScrollTo().assertIsDisplayed()
         capture("protected-app-confirmation")
         compose.onNodeWithContentDescription("Open once anyway").performClick()
@@ -279,7 +281,7 @@ class LauncherSmokeTest {
         openDrawer()
         search(fixture.label)
         waitForApp()
-        compose.onNode(hasText(fixture.label) and hasClickAction()).performClick()
+        compose.onNode(hasText(fixture.label) and hasClickAction() and !hasSetTextAction()).performClick()
         compose.onNodeWithContentDescription("Open once anyway").assertIsDisplayed()
         compose.onNodeWithContentDescription("Return to focus").performScrollTo().performClick()
         compose.onNodeWithContentDescription("End focus").performScrollTo().performClick()
@@ -325,14 +327,14 @@ class LauncherSmokeTest {
         launchAndExplore()
         compose.onNode(hasScrollAction()).performScrollToNode(hasText("FAVORITES"))
         waitForApp()
-        compose.onNode(hasScrollAction()).performScrollToNode(hasText(second.label) and hasClickAction())
-        compose.onNode(hasText(fixture.label) and hasClickAction()).assertIsDisplayed()
-        compose.onNode(hasText(second.label) and hasClickAction()).assertIsDisplayed()
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText(second.label) and hasClickAction() and !hasSetTextAction())
+        compose.onNode(hasText(fixture.label) and hasClickAction() and !hasSetTextAction()).assertIsDisplayed()
+        compose.onNode(hasText(second.label) and hasClickAction() and !hasSetTextAction()).assertIsDisplayed()
 
         val density = app.resources.displayMetrics.density
         val root = compose.onRoot().fetchSemanticsNode().boundsInRoot
-        val firstRow = compose.onNode(hasText(fixture.label) and hasClickAction()).fetchSemanticsNode().boundsInRoot
-        val secondRow = compose.onNode(hasText(second.label) and hasClickAction()).fetchSemanticsNode().boundsInRoot
+        val firstRow = compose.onNode(hasText(fixture.label) and hasClickAction() and !hasSetTextAction()).fetchSemanticsNode().boundsInRoot
+        val secondRow = compose.onNode(hasText(second.label) and hasClickAction() and !hasSetTextAction()).fetchSemanticsNode().boundsInRoot
         val firstTextTop = compose.onNodeWithText(fixture.label, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.top
         // The native grip is the 48 dp trailing sibling of this measured activation row.
         val start = Offset(firstRow.right + 24f * density, firstRow.center.y) - root.topLeft
@@ -367,14 +369,14 @@ class LauncherSmokeTest {
         waitForHome()
         compose.onNode(hasScrollAction()).performScrollToNode(hasText("FAVORITES"))
         waitForApp()
-        compose.onNode(hasScrollAction()).performScrollToNode(hasText(fixture.label) and hasClickAction())
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText(fixture.label) and hasClickAction() and !hasSetTextAction())
         val secondAfter = compose.onNodeWithText(second.label, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.top
         val firstAfter = compose.onNodeWithText(fixture.label, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.top
         assertTrue("The dropped order must survive recreation", secondAfter < firstAfter)
         capture("favorites-drop-restored")
 
         // Exercise the existing accessible alternative through the real native popup.
-        compose.onNode(hasText(second.label) and hasClickAction()).performTouchInput { longClick() }
+        compose.onNode(hasText(second.label) and hasClickAction() and !hasSetTextAction()).performTouchInput { longClick() }
         compose.onNodeWithText("Move down").performScrollTo().performClick()
         assertEquals(original, app.prefs.dock)
     }
