@@ -196,6 +196,7 @@ private fun TrackRoot(vm: HomeViewModel, app: TrackApp, packagesVersion: Int, ho
                 dock = dock,
                 contentPadding = insets,
                 taskMatches = vm::searchTasks,
+                onClose = { overlay = Overlay.None },
                 onLaunch = { overlay = Overlay.None; launch(it) },
                 protectedApps = focusGuard.packages,
                 onToggleProtection = { focusGuard = focusGuard.toggle(it.packageName) },
