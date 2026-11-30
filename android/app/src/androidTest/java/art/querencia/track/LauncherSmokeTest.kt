@@ -8,6 +8,7 @@ import android.graphics.Bitmap
 import android.os.Build
 import android.os.SystemClock
 import android.view.KeyEvent
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertTextEquals
@@ -20,6 +21,7 @@ import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
@@ -103,8 +105,10 @@ class LauncherSmokeTest {
 
     private fun waitForHome() {
         compose.waitUntil(10_000) {
-            compose.onAllNodes(hasContentDescription("Time ", substring = true)).fetchSemanticsNodes().isNotEmpty()
+            compose.onAllNodes(hasContentDescription("Open app drawer")).fetchSemanticsNodes().isNotEmpty()
         }
+        // A real Activity recreation may restore the prior lazy-list scroll position.
+        compose.onNode(hasScrollAction()).performScrollToNode(hasContentDescription("Time ", substring = true))
         compose.onNode(hasContentDescription("Time ", substring = true)).assertIsDisplayed()
     }
 
@@ -281,6 +285,98 @@ class LauncherSmokeTest {
         compose.onNodeWithContentDescription("End focus").performScrollTo().performClick()
         assertFalse(app.prefs.loadFocusGuard().active(SystemClock.elapsedRealtime()))
         assertTrue(fixture.packageName in app.prefs.loadFocusGuard().packages)
+    }
+
+    @Test fun drawerFollowsTheHeldPointerAndCancellationReturnsHome() {
+        launchAndExplore()
+        val root = compose.onRoot().fetchSemanticsNode().boundsInRoot
+        val handle = compose.onNodeWithContentDescription("Open app drawer").fetchSemanticsNode().boundsInRoot
+        val start = handle.center - root.topLeft
+        val firstDistance = root.height * 0.22f
+        val additionalDistance = root.height * 0.12f
+
+        // Leave this pointer down between calls so we can inspect a real partial gesture.
+        compose.onRoot().performTouchInput {
+            down(start)
+            moveTo(start + Offset(0f, -firstDistance), delayMillis = 160)
+        }
+        val firstTop = compose.onNodeWithText("App drawer").fetchSemanticsNode().boundsInRoot.top
+        assertTrue("The drawer must still be partially open while held", firstTop > root.center.y)
+        capture("drawer-partial-drag")
+        compose.onRoot().performTouchInput {
+            moveTo(start + Offset(0f, -firstDistance - additionalDistance), delayMillis = 160)
+        }
+        val secondTop = compose.onNodeWithText("App drawer").fetchSemanticsNode().boundsInRoot.top
+        assertEquals("The sheet should move with the finger, before release", additionalDistance, firstTop - secondTop, 3f)
+        compose.onRoot().performTouchInput { cancel() }
+        compose.onNodeWithContentDescription("Open app drawer").assertIsDisplayed()
+        compose.onNodeWithText("App drawer").assertDoesNotExist()
+        capture("drawer-cancelled")
+    }
+
+    @Test fun favoritePointerCancelRollsBackAndDropAndMenuReorderPersist() {
+        val installed = runBlocking { app.apps.load() }
+        val second = installed.firstOrNull { candidate ->
+            candidate.packageName != fixture.packageName && candidate.label != fixture.label &&
+                installed.count { it.label == candidate.label } == 1
+        } ?: error("Install two distinct launchable fixture apps for pointer reorder checks.")
+        val original = listOf(fixture.packageName, second.packageName)
+        app.prefs.dock = original
+        launchAndExplore()
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText("FAVORITES"))
+        waitForApp()
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText(second.label) and hasClickAction())
+        compose.onNode(hasText(fixture.label) and hasClickAction()).assertIsDisplayed()
+        compose.onNode(hasText(second.label) and hasClickAction()).assertIsDisplayed()
+
+        val density = app.resources.displayMetrics.density
+        val root = compose.onRoot().fetchSemanticsNode().boundsInRoot
+        val firstRow = compose.onNode(hasText(fixture.label) and hasClickAction()).fetchSemanticsNode().boundsInRoot
+        val secondRow = compose.onNode(hasText(second.label) and hasClickAction()).fetchSemanticsNode().boundsInRoot
+        val firstTextTop = compose.onNodeWithText(fixture.label, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.top
+        // The native grip is the 48 dp trailing sibling of this measured activation row.
+        val start = Offset(firstRow.right + 24f * density, firstRow.center.y) - root.topLeft
+        val touchSlop = android.view.ViewConfiguration.get(app).scaledTouchSlop.toFloat()
+        val travel = secondRow.height * 0.85f + touchSlop
+        val end = start + Offset(0f, travel)
+        assertTrue("The measured grip must be inside the viewport", start.x < root.width && end.y < root.height)
+
+        compose.onRoot().performTouchInput {
+            down(start)
+            moveTo(start + Offset(0f, travel / 2), delayMillis = 120)
+            moveTo(end, delayMillis = 120)
+        }
+        val previewTop = compose.onNodeWithText(fixture.label, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.top
+        assertTrue("The favorite row must follow the held grip", previewTop > firstTextTop + secondRow.height / 2)
+        assertEquals("A preview must not write the saved order", original, app.prefs.dock)
+        capture("favorites-drag-preview")
+        compose.onRoot().performTouchInput { cancel() }
+        assertEquals(original, app.prefs.dock)
+        val restoredTop = compose.onNodeWithText(fixture.label, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.top
+        assertEquals("Cancellation must restore the original row position", firstTextTop, restoredTop, 3f)
+        capture("favorites-drag-cancelled")
+
+        compose.onRoot().performTouchInput {
+            down(start)
+            moveTo(start + Offset(0f, travel / 2), delayMillis = 120)
+            moveTo(end, delayMillis = 120)
+            up()
+        }
+        assertEquals(original.reversed(), app.prefs.dock)
+        scenario!!.recreate()
+        waitForHome()
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText("FAVORITES"))
+        waitForApp()
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText(fixture.label) and hasClickAction())
+        val secondAfter = compose.onNodeWithText(second.label, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.top
+        val firstAfter = compose.onNodeWithText(fixture.label, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.top
+        assertTrue("The dropped order must survive recreation", secondAfter < firstAfter)
+        capture("favorites-drop-restored")
+
+        // Exercise the existing accessible alternative through the real native popup.
+        compose.onNode(hasText(second.label) and hasClickAction()).performTouchInput { longClick() }
+        compose.onNodeWithText("Move down").performScrollTo().performClick()
+        assertEquals(original, app.prefs.dock)
     }
 
     private fun holdsHomeRole(context: Context): Boolean = if (Build.VERSION.SDK_INT >= 29) {

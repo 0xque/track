@@ -1,6 +1,7 @@
 package art.querencia.track
 
 import android.content.BroadcastReceiver
+import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
@@ -30,6 +31,7 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -38,6 +40,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowCompat
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import art.querencia.track.data.AppEntry
@@ -126,6 +131,16 @@ private fun TrackRoot(vm: HomeViewModel, app: TrackApp, packagesVersion: Int, ho
     var blockedLaunch by remember { mutableStateOf<AppEntry?>(null) }
     var selectedTask by remember { mutableStateOf<TaskItem?>(null) }
     var persistenceError by remember { mutableStateOf(false) }
+    val window = (LocalContext.current as? Activity)?.window
+    val view = LocalView.current
+    SideEffect {
+        window?.let {
+            WindowCompat.getInsetsController(it, view).apply {
+                isAppearanceLightStatusBars = settingsOpen
+                isAppearanceLightNavigationBars = settingsOpen
+            }
+        }
+    }
     fun saveFocus(guard: FocusGuard): Boolean {
         if (app.prefs.saveFocusGuard(guard)) {
             focusGuard = guard

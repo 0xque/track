@@ -1,51 +1,116 @@
 # Track Launcher
 
-A fast Android home-screen launcher that doubles as the phone side of [Track](../web), a self-hosted life dashboard. Your priorities, exam countdown, habits and next chapter live on the home screen and sync with your own server. Works offline and catches up when you reconnect.
+The native Android Home app for Track. Kotlin/Jetpack Compose renders a flat
+black Home with a live clock, Today tasks and Favorites; a rounded paper drawer
+holds installed apps and task search. The local Rust/UniFFI core stores tasks
+and an offline outbox in SQLite. Home, the drawer and Favorites work without
+an account or server.
 
-- **Kotlin + Jetpack Compose** shell: home screen, dock, searchable app drawer (long-press to hide, pin, uninstall), settings. No Material library, no image loader, no DI framework.
-- **Rust core** (`core/`, exposed to Kotlin via UniFFI): local SQLite cache, an outbox of changes made offline, and the logic that builds the home screen. It does no networking; Kotlin moves JSON between your server and the core.
-- Release APK is about 5 MB.
+The approved Notch icon is shared with
+[`docs/assets/track-launcher-notch.svg`](docs/assets/track-launcher-notch.svg).
+Inter is bundled with its original Open Font License; see [NOTICE.md](NOTICE.md)
+and Settings → About type. Clock and countdown digits are tabular.
 
-## Status
+## Build an exact revision
 
-Early. Working: home screen, dock, drawer, offline-first sync of tasks, habits, chapters and focus/study logs. Planned: Study Mode with app blocking during sessions, per-app limits, reminders, Google Calendar sync, flashcards when you doomscroll.
-
-## Build
-
-You need JDK 21, the Android SDK (platform 37), the NDK, Rust with the Android targets and `cargo-ndk`.
+Use JDK 21, Android SDK API 37 (some package indexes call it `android-37.0`),
+NDK `27.2.12479018`, Rust and `cargo-ndk`:
 
 ```bash
-rustup target add aarch64-linux-android armv7-linux-androideabi
-cargo install cargo-ndk
-export ANDROID_HOME=~/Android/Sdk JAVA_HOME=/path/to/jdk21
-
-./scripts/build-core.sh          # tests, cross-compiles the core, generates Kotlin bindings
-./gradlew :app:assembleRelease   # app/build/outputs/apk/release/app-release.apk
-adb install -r app/build/outputs/apk/release/app-release.apk
+rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
+cargo install cargo-ndk --locked
+export ANDROID_HOME="$HOME/Android/Sdk"
+export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.2.12479018"
+export JAVA_HOME=/path/to/jdk21
+cd android
+./scripts/build-core.sh
+./gradlew :app:testDebugUnitTest :app:assembleDebug
+sha256sum app/build/outputs/apk/debug/app-debug.apk
+git rev-parse HEAD
 ```
 
-The release build is signed with your local debug key, which is fine for sideloading.
+`build-core.sh` runs Rust tests, compiles real ARM64/ARMv7/x86_64 libraries and
+regenerates Kotlin bindings. The debug APK runs on phones and x86_64 emulators.
+Release packaging keeps the two ARM ABIs. The existing Android CI runs the same
+core, JVM-test and debug-assembly path. No workflow publishes the APK.
 
-## Connect it to Track
+`assembleRelease` still uses the local debug signing key for personal sideloads;
+it is not a store-release signing setup. Install only on a chosen test device:
 
-1. On your Track server set `TRACK_API_TOKEN` (24+ characters) and serve Track over HTTPS.
-2. In the launcher, open Settings (the sliders icon), enter the server address and the token, tap **Save and sync**.
-3. Settings → **Choose default home app** to make it your launcher. To go back, pick your old launcher in the same place.
-
-The token is stored encrypted with a key held in the Android Keystore.
-
-## Layout
-
-```
-core/    Rust: store, sync outbox, home view logic, tests
-app/     Android app (Compose UI, sync worker, app list)
-scripts/ build-core.sh
+```bash
+adb -s DEVICE_SERIAL install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
-## License
+Record the commit and APK SHA-256 together. A build or a mockup does not establish
+phone behavior; [verification instructions](docs/launcher-verification.md)
+separate emulator, physical-phone and server checks.
 
-MIT (see the repo root). See `NOTICE.md` for font licenses.
+## First run and Home ownership
+
+**Explore first** opens Track without changing Android's default Home app.
+**Set up Track**, or Settings → Default Home app, opens Android's own chooser.
+Android requires the user to select the launcher. To return to your previous
+launcher, open the same chooser and select it. Track never sets the Home role
+silently.
+
+Home deliberately stays black and utility surfaces stay paper-white in both
+Android system themes. System animation scaling is honored. Each primary action
+has a minimum 48 dp target, and the lists scroll at large text sizes.
+
+## Apps, Favorites and focus
+
+Swipe up from the handle or activate **Open app drawer**. Pull its header down,
+activate **Close drawer**, or use Back to return. Search includes local tasks
+before matching apps; Go opens the first task or app. **Clear search** preserves
+input focus; **Cancel search** closes the drawer. Opening a task does not complete
+it until the explicit command is selected.
+
+Long-press an app, or use Menu / Shift+F10 on a focused item, for Favorites,
+focus protection, hiding, Android App info, and Android's uninstall flow.
+Favorites preview their order during a grip drag, save on drop, and roll back
+on cancellation. **Move up / Move down** are available in the menu and as
+accessibility actions. Hidden apps remain installed; Settings → Hidden apps →
+**Show** restores them to search and to their prior Favorite position.
+
+Focus protection is a local, voluntary launcher session. Select apps and a
+15, 25 or 50 minute duration in Settings. Protected launches ask before opening;
+**Open once anyway** keeps the timer running. Only launches through Track are
+protected—Android notifications, links and other launchers are outside this
+policy. App selection and the original monotonic deadline survive process
+restart. A phone reboot ends the timer while retaining the selection. This local
+session does not claim to be the web lock-in timer or an uploaded focus log.
+
+## Optional pairing
+
+In Settings → Pair Track, supply your own bare HTTPS server origin and token.
+On that server, `TRACK_API_TOKEN` must be configured (at least 24 characters).
+The token is encrypted using a key in Android Keystore. **Use Track offline**
+removes the connection credentials and keeps local tasks. Unpaired automatic
+sync makes no HTTP request and shows a neutral local state.
+
+The separate pairing/outbox reliability PR #80 is not silently copied into this
+launcher change. Its server-switch and lost-acknowledgement handling require
+independent integration/review. Use a disposable known-good server for review;
+do not assume the public Track site is healthy.
 
 ## Optional Pulse activity tracking
 
-Use a separate scoped activity:write token from web Settings, not the phone sync token. In launcher Settings, grant Android usage access, enter the HTTPS origin and activity token, then explicitly enable Pulse. Only closed observed activity intervals are uploaded; app/package names and content are never included. The WorkManager job samples recent usage history, persists a bounded offline queue and retries with stable IDs. No pre-enablement history is collected. Android may delay jobs, deny permission or omit events; missing time is unknown. Disabling clears local credentials and unsent data, not already-uploaded server records; revoke or erase those separately in Track. An in-flight request may finish before cancellation.
+Pulse stays behind its own Settings section. Use a separate scoped
+`activity:write` token, grant usage access through Android, and explicitly enable
+collection. Only closed observed activity intervals are uploaded; app/package
+names and content are never included. WorkManager keeps a bounded offline queue
+and stable retry IDs. No pre-enablement history is collected. Android can delay
+jobs, deny permission or omit events; missing time is unknown. Disabling clears
+local credentials and unsent data. Server records and token revocation remain
+separate. An in-flight request may finish before cancellation.
+
+## Layout and license
+
+- `core/`: SQLite state, outbox, Home calculations and Rust tests.
+- `app/`: native Home, drawer, Settings, Android integrations and tests.
+- `scripts/`: native build and disposable HTTPS fixture.
+- `docs/`: interaction notes, review instructions and Notch SVG master.
+
+MIT; preserve the repository [LICENSE](../LICENSE) and bundled font notice.
+Reusable Compose examples are developed separately in
+[0xque/design](https://github.com/0xque/design), without Track data or sync code.
