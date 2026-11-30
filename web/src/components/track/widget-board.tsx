@@ -1,7 +1,8 @@
 "use client";
 
-import { ArrowDown, ArrowUp, Eye, EyeOff, SlidersHorizontal } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronDown, Eye, EyeOff, SlidersHorizontal } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
+import { Button, Empty } from "@/vendor/querencia/Primitives";
 
 export type WidgetSpec = {
   id: string;
@@ -22,7 +23,7 @@ type Layout = { order: string[]; hidden: string[] };
 const STORAGE_KEY = "track.home.layout";
 
 function reconcile(layout: Layout, ids: string[]): Layout {
-  const known = layout.order.filter((id) => ids.includes(id));
+  const known = [...new Set(layout.order.filter((id) => ids.includes(id)))];
   // A widget the saved layout has never seen goes where the defaults put it,
   // not at the bottom: after its default predecessor, or first if it has none.
   const order = [...known];
@@ -62,6 +63,7 @@ export function WidgetBoard({
 }) {
   const ids = widgets.map((w) => w.id);
   const [layout, setLayout] = useState<Layout>({ order: ids, hidden: [] });
+  const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState(false);
   const [dragId, setDragId] = useState<string | null>(null);
 
@@ -110,109 +112,92 @@ export function WidgetBoard({
   const visible = layout.order.filter((id) => !layout.hidden.includes(id));
 
   return (
-    <section aria-label="Dashboard widgets" className="tk-board">
-      <div className="tk-board-bar">
-        <button
-          type="button"
-          className="tk-button tk-ghost"
-          aria-pressed={editing}
-          onClick={() => setEditing((v) => !v)}
-        >
-          <SlidersHorizontal size={14} strokeWidth={1.5} aria-hidden="true" />
-          {editing ? "Done" : "Customize"}
-        </button>
-        {editing ? (
-          <div className="tk-presets" role="group" aria-label="Layouts">
-            {presets.map((preset) => (
-              <button
-                key={preset.id}
-                type="button"
-                className="tk-button tk-ghost"
-                onClick={() => apply({ order: preset.order, hidden: preset.hidden })}
-              >
-                {preset.label}
-              </button>
-            ))}
+    <details className="overview-details" onToggle={(event) => setOpen(event.currentTarget.open)}>
+      <summary>Details <ChevronDown size={16} aria-hidden="true" /></summary>
+      {open && (
+        <div className="overview-details-body">
+          <div className="overview-customize">
+            <Button variant="ghost" aria-expanded={editing} aria-controls="overview-layout-controls"
+              onClick={() => setEditing((value) => !value)}>
+              <SlidersHorizontal size={16} aria-hidden="true" />
+              {editing ? "Done" : "Customize"}
+            </Button>
           </div>
-        ) : null}
-      </div>
-
-      {editing && layout.hidden.length > 0 ? (
-        <div className="tk-hidden-list">
-          <span>Hidden:</span>
-          {layout.hidden.map((id) => (
-            <button key={id} type="button" className="tk-chip" onClick={() => toggle(id)}>
-              <Eye size={12} strokeWidth={1.5} aria-hidden="true" /> {byId.get(id)?.title}
-            </button>
-          ))}
+          <div id="overview-layout-controls" hidden={!editing}>
+            {editing && (
+              <>
+                <p>Choose which widgets appear in Details and in what order.</p>
+                <div className="tk-presets" role="group" aria-label="Layouts">
+                  {presets.map((preset) => (
+                    <Button key={preset.id} size="sm" onClick={() => apply(preset)}>
+                      {preset.label}
+                    </Button>
+                  ))}
+                </div>
+                <ul className="overview-widget-list" aria-label="Widget order and visibility">
+                  {layout.order.map((id, index) => {
+                    const widget = byId.get(id);
+                    if (!widget) return null;
+                    const hidden = layout.hidden.includes(id);
+                    return (
+                      <li key={id} className="overview-widget-setting"
+                        draggable onDragStart={(event) => {
+                          event.dataTransfer.effectAllowed = "move";
+                          event.dataTransfer.setData("text/plain", id);
+                          setDragId(id);
+                        }}
+                        onDragOver={(event) => {
+                          if (dragId) event.preventDefault();
+                        }}
+                        onDrop={(event) => {
+                          if (!dragId) return;
+                          event.preventDefault();
+                          moveTo(dragId, id);
+                          setDragId(null);
+                        }}
+                        onDragEnd={() => setDragId(null)}>
+                        <span>{widget.title}</span>
+                        <div className="overview-widget-tools">
+                          <Button variant="ghost" size="sm" aria-label={`Move ${widget.title} earlier`}
+                            aria-disabled={index === 0} onClick={() => move(id, -1)}>
+                            <ArrowUp size={16} aria-hidden="true" />
+                          </Button>
+                          <Button variant="ghost" size="sm" aria-label={`Move ${widget.title} later`}
+                            aria-disabled={index === layout.order.length - 1} onClick={() => move(id, 1)}>
+                            <ArrowDown size={16} aria-hidden="true" />
+                          </Button>
+                          <Button variant="ghost" size="sm" aria-label={`Show ${widget.title}`}
+                            aria-pressed={!hidden} onClick={() => toggle(id)}>
+                            {hidden ? <EyeOff size={16} aria-hidden="true" /> : <Eye size={16} aria-hidden="true" />}
+                          </Button>
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </>
+            )}
+          </div>
+          {!editing && (visible.length ? (
+            <div aria-label="Dashboard widgets" className="overview-widget-list">
+              {visible.map((id) => {
+                const widget = byId.get(id);
+                return widget && <WidgetDetails key={id} widget={widget} />;
+              })}
+            </div>
+          ) : <Empty title="All widgets are hidden" description="Use Customize to show a widget." />)}
         </div>
-      ) : null}
+      )}
+    </details>
+  );
+}
 
-      <div className="tk-widgets">
-        {visible.map((id) => {
-          const widget = byId.get(id);
-          if (!widget) return null;
-          const index = layout.order.indexOf(id);
-          return (
-            <article
-              key={id}
-              className="tk-widget"
-              data-wide={widget.wide || undefined}
-              data-editing={editing || undefined}
-              data-dragging={dragId === id || undefined}
-              draggable={editing || undefined}
-              onDragStart={(e) => {
-                if (!editing) return;
-                e.dataTransfer.effectAllowed = "move";
-                e.dataTransfer.setData("text/plain", id);
-                setDragId(id);
-              }}
-              onDragOver={(e) => {
-                if (editing && dragId) e.preventDefault();
-              }}
-              onDrop={(e) => {
-                if (!editing || !dragId) return;
-                e.preventDefault();
-                moveTo(dragId, id);
-                setDragId(null);
-              }}
-              onDragEnd={() => setDragId(null)}
-            >
-              <header className="tk-widget-head">
-                <h2>{widget.title}</h2>
-                {editing ? (
-                  <div className="tk-widget-tools">
-                    <button
-                      type="button"
-                      aria-label={`Move ${widget.title} earlier`}
-                      disabled={index === 0}
-                      onClick={() => move(id, -1)}
-                    >
-                      <ArrowUp size={14} strokeWidth={1.5} />
-                    </button>
-                    <button
-                      type="button"
-                      aria-label={`Move ${widget.title} later`}
-                      disabled={index === layout.order.length - 1}
-                      onClick={() => move(id, 1)}
-                    >
-                      <ArrowDown size={14} strokeWidth={1.5} />
-                    </button>
-                    <button
-                      type="button"
-                      aria-label={`Hide ${widget.title}`}
-                      onClick={() => toggle(id)}
-                    >
-                      <EyeOff size={14} strokeWidth={1.5} />
-                    </button>
-                  </div>
-                ) : null}
-              </header>
-              {widget.content}
-            </article>
-          );
-        })}
-      </div>
-    </section>
+function WidgetDetails({ widget }: { readonly widget: WidgetSpec }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <details className="overview-widget" onToggle={(event) => setOpen(event.currentTarget.open)}>
+      <summary>{widget.title} <ChevronDown size={14} aria-hidden="true" /></summary>
+      {open && <div className="overview-widget-content">{widget.content}</div>}
+    </details>
   );
 }
