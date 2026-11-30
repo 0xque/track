@@ -1,5 +1,8 @@
 package art.querencia.track.ui
 
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
@@ -10,49 +13,45 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import art.querencia.track.R
 
-/** Track's dark palette, ported 1:1 from the web app's CSS variables. */
+/** Home stays black; utility surfaces are paper in either Android system theme. */
+private val LocalPaper = staticCompositionLocalOf { false }
+val LauncherPaper = Color(0xFFFAFAF8)
+
+@Composable
+fun PaperSurface(content: @Composable () -> Unit) =
+    CompositionLocalProvider(LocalPaper provides true, content = content)
+
 object TrackColors {
-    val Background = Color(0xFF111315)
-    val Foreground = Color(0xFFE7E8E7)
-    val Card = Color(0xFF171A1C)
-    val Popover = Color(0xFF1B1E20)
-    val Primary = Color(0xFFE4E7E4)
-    val PrimaryForeground = Color(0xFF151719)
-    val Secondary = Color(0xFF25292C)
-    val Muted = Color(0xFF1C2022)
-    val MutedForeground = Color(0xFF959C9E)
-    val Accent = Color(0xFF282E30)
-    val Destructive = Color(0xFFEF8981)
-    val Border = Color(0xFF2C3134)
-    val Input = Color(0xFF303638)
-    val Ring = Color(0xFFAAC7B5)
-    val Chart1 = Color(0xFFAAC7B5)
-    val Chart2 = Color(0xFFA9B8CA)
-    val Chart3 = Color(0xFFD5B890)
-    val Chart4 = Color(0xFFB6A5C6)
+    val Background: Color @Composable get() = if (LocalPaper.current) LauncherPaper else Color.Black
+    val Foreground: Color @Composable get() = if (LocalPaper.current) Color.Black else LauncherPaper
+    val Card: Color @Composable get() = if (LocalPaper.current) LauncherPaper else Color(0xFF111111)
+    val Popover: Color @Composable get() = Background
+    val Primary: Color @Composable get() = Foreground
+    val PrimaryForeground: Color @Composable get() = Background
+    val Secondary: Color @Composable get() = if (LocalPaper.current) Color(0xFFECECE9) else Color(0xFF181818)
+    val Muted: Color @Composable get() = Secondary
+    val MutedForeground: Color @Composable get() = if (LocalPaper.current) Color(0xFF595957) else Color(0xFFAAAAA7)
+    val Accent: Color @Composable get() = Secondary
+    val Destructive: Color @Composable get() = Foreground
+    val Border: Color @Composable get() = if (LocalPaper.current) Color(0xFFD9D9D5) else Color(0xFF282828)
+    val Input: Color @Composable get() = Border
+    val Ring: Color @Composable get() = Foreground
 }
 
-object TrackShapes {
-    /** The web app's --radius: 0.25rem. */
-    val Radius = 4.dp
-}
+object TrackShapes { val Radius = 12.dp }
 
-private fun family(res: Int, vararg weights: Int) = FontFamily(
-    weights.map { w ->
-        Font(res, FontWeight(w), variationSettings = FontVariation.Settings(FontVariation.weight(w)))
-    },
-)
-
-val Wordmark = family(R.font.bricolage_grotesque, 500, 600, 700)
-val Sans = family(R.font.schibsted_grotesk, 400, 500, 600, 700)
-val Mono = family(R.font.spline_sans_mono, 400, 500)
+val Sans = FontFamily(listOf(400, 500, 600, 700).map { weight ->
+    Font(R.font.inter_variable, FontWeight(weight), variationSettings = FontVariation.Settings(FontVariation.weight(weight)))
+})
+val Wordmark = Sans
+val Mono = Sans
 
 object TrackType {
-    val Display = TextStyle(fontFamily = Wordmark, fontWeight = FontWeight.SemiBold, fontSize = 30.sp, lineHeight = 34.sp, color = TrackColors.Foreground)
-    val Title = TextStyle(fontFamily = Sans, fontWeight = FontWeight.SemiBold, fontSize = 17.sp, lineHeight = 22.sp, color = TrackColors.Foreground)
-    val Body = TextStyle(fontFamily = Sans, fontWeight = FontWeight.Normal, fontSize = 15.sp, lineHeight = 20.sp, color = TrackColors.Foreground)
-    val BodyMedium = Body.copy(fontWeight = FontWeight.Medium)
-    val Small = TextStyle(fontFamily = Sans, fontWeight = FontWeight.Normal, fontSize = 13.sp, lineHeight = 17.sp, color = TrackColors.MutedForeground)
-    val Label = TextStyle(fontFamily = Mono, fontWeight = FontWeight.Medium, fontSize = 11.sp, lineHeight = 14.sp, letterSpacing = 0.8.sp, color = TrackColors.MutedForeground)
-    val Number = TextStyle(fontFamily = Wordmark, fontWeight = FontWeight.Bold, fontSize = 44.sp, lineHeight = 46.sp, color = TrackColors.Foreground)
+    val Display: TextStyle @Composable get() = TextStyle(fontFamily = Sans, fontWeight = FontWeight.SemiBold, fontSize = 30.sp, lineHeight = 36.sp, color = TrackColors.Foreground)
+    val Title: TextStyle @Composable get() = TextStyle(fontFamily = Sans, fontWeight = FontWeight.SemiBold, fontSize = 18.sp, lineHeight = 24.sp, color = TrackColors.Foreground)
+    val Body: TextStyle @Composable get() = TextStyle(fontFamily = Sans, fontSize = 15.sp, lineHeight = 22.sp, color = TrackColors.Foreground)
+    val BodyMedium: TextStyle @Composable get() = Body.copy(fontWeight = FontWeight.Medium)
+    val Small: TextStyle @Composable get() = Body.copy(fontSize = 13.sp, lineHeight = 19.sp, color = TrackColors.MutedForeground)
+    val Label: TextStyle @Composable get() = Small.copy(fontWeight = FontWeight.Medium, fontSize = 11.sp, lineHeight = 16.sp, letterSpacing = 1.2.sp)
+    val Number: TextStyle @Composable get() = Display.copy(fontSize = 48.sp, lineHeight = 54.sp, fontFeatureSettings = "tnum")
 }

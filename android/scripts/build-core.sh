@@ -6,7 +6,8 @@ export PATH="$HOME/.cargo/bin:$PATH"
 export ANDROID_NDK_HOME="${ANDROID_NDK_HOME:-$HOME/Android/Sdk/ndk/27.2.12479018}"
 
 cargo test
-cargo ndk -t arm64-v8a -t armeabi-v7a -o ../app/src/main/jniLibs build --release
+# ARM devices plus the x86_64 emulator. Release packaging remains ARM-only.
+cargo ndk -t arm64-v8a -t armeabi-v7a -t x86_64 -o ../app/src/main/jniLibs build --release
 
 # UniFFI reads its metadata from symbols, so bind against an unstripped host build.
 cargo build

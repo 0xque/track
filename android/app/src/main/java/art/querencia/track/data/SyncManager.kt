@@ -18,6 +18,8 @@ import kotlinx.coroutines.withContext
 import uniffi.track_core.Engine
 
 sealed interface SyncState {
+    /** An unpaired launcher remains fully usable with its local database. */
+    data object Local : SyncState
     data object Idle : SyncState
     data object Running : SyncState
     data class Failed(val message: String) : SyncState
@@ -26,7 +28,7 @@ sealed interface SyncState {
 /** Moves JSON between the server and the Rust engine: push the queue, then pull. */
 class SyncManager(private val engine: Engine, private val prefs: Prefs) {
     private val mutex = Mutex()
-    private val _state = MutableStateFlow<SyncState>(SyncState.Idle)
+    private val _state = MutableStateFlow<SyncState>(SyncState.Local)
     val state: StateFlow<SyncState> = _state
 
     /** Bumps after each successful sync so screens know to reload. */
@@ -36,12 +38,13 @@ class SyncManager(private val engine: Engine, private val prefs: Prefs) {
     suspend fun sync(): Result<Unit> = mutex.withLock {
         withContext(Dispatchers.IO) {
             val token = prefs.token
-            if (token.isNullOrBlank()) {
-                return@withContext fail("Add your API token in Settings.")
+            val base = prefs.serverUrl
+            if (base.isBlank() || token.isNullOrBlank()) {
+                _state.value = SyncState.Local
+                return@withContext Result.success(Unit)
             }
             _state.value = SyncState.Running
             runCatching {
-                val base = prefs.serverUrl
                 // A batch is at most 100 ops; stop if the server makes no progress.
                 repeat(20) {
                     if (engine.pendingCount() == 0u) return@repeat

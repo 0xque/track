@@ -65,7 +65,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     suspend fun syncNow(): Result<Unit> = app.sync.sync()
 
     suspend fun searchTasks(query: String): List<TaskItem> = kotlinx.coroutines.withContext(Dispatchers.Default) {
-        if (query.length < 2) emptyList()
+        if (query.isBlank()) emptyList()
         else runCatching { app.engine.tasks(LocalDate.now().toString(), false) }
             .getOrDefault(emptyList())
             .filter { it.title.contains(query, ignoreCase = true) }

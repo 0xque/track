@@ -24,6 +24,9 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -31,6 +34,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -43,6 +47,7 @@ import art.querencia.track.ui.AppDrawer
 import art.querencia.track.ui.Favorites
 import art.querencia.track.ui.HomeScreen
 import art.querencia.track.ui.SettingsScreen
+import art.querencia.track.ui.WelcomeScreen
 import art.querencia.track.ui.TrackColors
 import art.querencia.track.ui.Text
 import art.querencia.track.ui.TrackType
@@ -50,6 +55,7 @@ import art.querencia.track.ui.mobile.DrawerAnchor
 import art.querencia.track.ui.mobile.DrawerScene
 import art.querencia.track.ui.mobile.rememberDrawerMotion
 import art.querencia.track.ui.mobile.reorderFavoritePins
+import uniffi.track_core.TaskItem
 
 class MainActivity : ComponentActivity() {
     private val vm: HomeViewModel by viewModels()
@@ -111,12 +117,25 @@ private fun TrackRoot(vm: HomeViewModel, app: TrackApp, packagesVersion: Int, ho
     var apps by remember { mutableStateOf<List<AppEntry>>(emptyList()) }
     var hidden by remember { mutableStateOf(app.prefs.hidden) }
     var dockPins by remember { mutableStateOf(app.prefs.dock) }
-    var settingsOpen by remember { mutableStateOf(false) }
+    var settingsOpen by rememberSaveable { mutableStateOf(false) }
+    var welcomeOpen by remember { mutableStateOf(!app.prefs.welcomeSeen) }
     val drawerMotion = rememberDrawerMotion()
     var mono by remember { mutableStateOf(app.prefs.monoIcons) }
-    var focusGuard by remember { mutableStateOf(FocusGuard()) }
+    var focusGuard by remember { mutableStateOf(app.prefs.loadFocusGuard()) }
     var focusNow by remember { mutableStateOf(SystemClock.elapsedRealtime()) }
     var blockedLaunch by remember { mutableStateOf<AppEntry?>(null) }
+    var selectedTask by remember { mutableStateOf<TaskItem?>(null) }
+    var persistenceError by remember { mutableStateOf(false) }
+    fun saveFocus(guard: FocusGuard): Boolean {
+        if (app.prefs.saveFocusGuard(guard)) {
+            focusGuard = guard
+            focusNow = SystemClock.elapsedRealtime()
+            return true
+        }
+        persistenceError = true
+        return false
+    }
+    fun explore() { app.prefs.welcomeSeen = true; welcomeOpen = false }
     LaunchedEffect(focusGuard.untilElapsedMs) {
         focusNow = SystemClock.elapsedRealtime()
         while (focusGuard.active(focusNow)) {
@@ -131,10 +150,14 @@ private fun TrackRoot(vm: HomeViewModel, app: TrackApp, packagesVersion: Int, ho
 
     LaunchedEffect(packagesVersion) { apps = app.apps.load() }
     LaunchedEffect(homePresses) {
+        if (homePresses == 0) return@LaunchedEffect
         settingsOpen = false
+        blockedLaunch = null
+        selectedTask = null
         drawerMotion.settleAt(DrawerAnchor.Closed)
     }
     BackHandler {
+        if (welcomeOpen) explore()
         settingsOpen = false
         drawerMotion.settleAt(DrawerAnchor.Closed)
     }
@@ -152,15 +175,16 @@ private fun TrackRoot(vm: HomeViewModel, app: TrackApp, packagesVersion: Int, ho
         saveDock(if (pkg in dock) dock - pkg else (dock + pkg).takeLast(7))
     }
     fun toggleProtection(entry: AppEntry) {
-        focusGuard = focusGuard.toggle(entry.packageName)
+        saveFocus(focusGuard.toggle(entry.packageName))
     }
     fun hideApp(entry: AppEntry) {
         hidden = hidden + entry.packageName
         app.prefs.hidden = hidden
     }
 
+    val safeTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     Box(Modifier.fillMaxSize().background(TrackColors.Background)) {
-        DrawerScene(
+        if (!settingsOpen && !welcomeOpen) DrawerScene(
             motion = drawerMotion,
             enabled = !settingsOpen,
             onOpen = { drawerMotion.settleAt(DrawerAnchor.Open) },
@@ -168,11 +192,14 @@ private fun TrackRoot(vm: HomeViewModel, app: TrackApp, packagesVersion: Int, ho
                 HomeScreen(
                     today = today,
                     syncState = syncState,
-                    contentPadding = PaddingValues(top = 56.dp, bottom = 96.dp),
+                    contentPadding = PaddingValues(top = safeTop + 16.dp, bottom = 72.dp),
                     onSettings = { settingsOpen = true },
                     onToggleTask = { t -> vm.change { e, _ -> e.setTaskStatus(t.id, "Done") } },
                     onAddTask = { title -> vm.change { e, _ -> e.addTask(title, "Medium", null, null) } },
                     onToggleHabit = { h -> vm.change { e, date -> e.toggleHabit(h.id, date) } },
+                    focusSeconds = focusGuard.remainingSeconds(focusNow),
+                    protectedApps = focusGuard.packages.size,
+                    onEndFocus = { saveFocus(focusGuard.stop()) },
                     footer = {
                         Favorites(
                             entries = favorites,
@@ -221,6 +248,10 @@ private fun TrackRoot(vm: HomeViewModel, app: TrackApp, packagesVersion: Int, ho
                         drawerMotion.settleAt(DrawerAnchor.Closed)
                         launch(it)
                     },
+                    onOpenTask = {
+                        drawerMotion.settleAt(DrawerAnchor.Closed)
+                        selectedTask = it
+                    },
                     protectedApps = focusGuard.packages,
                     onToggleProtection = ::toggleProtection,
                     onHide = ::hideApp,
@@ -237,29 +268,53 @@ private fun TrackRoot(vm: HomeViewModel, app: TrackApp, packagesVersion: Int, ho
             SettingsScreen(
                 prefs = app.prefs,
                 hiddenApps = apps.filter { it.packageName in hidden },
-                contentPadding = PaddingValues(top = 56.dp, bottom = 24.dp),
+                contentPadding = PaddingValues(top = safeTop + 16.dp, bottom = 24.dp),
                 onSyncNow = vm::syncNow,
                 onUnhide = { a -> hidden = hidden - a.packageName; app.prefs.hidden = hidden },
                 mono = mono,
                 onMono = { mono = it; app.prefs.monoIcons = it },
                 protectedApps = focusGuard.packages.size,
+                apps = apps,
+                protectedPackages = focusGuard.packages,
+                onToggleProtection = ::toggleProtection,
                 focusActive = focusGuard.active(focusNow),
-                onStartProtection = { minutes -> focusGuard = focusGuard.start(minutes, SystemClock.elapsedRealtime()) },
-                onStopProtection = { focusGuard = focusGuard.stop() },
+                onStartProtection = { minutes ->
+                    if (saveFocus(focusGuard.start(minutes, SystemClock.elapsedRealtime()))) settingsOpen = false
+                },
+                onStopProtection = { saveFocus(focusGuard.stop()) },
                 onClose = { settingsOpen = false },
             )
         }
+        if (welcomeOpen) WelcomeScreen(onExplore = ::explore)
     }
 
     blockedLaunch?.let { entry ->
         ActionSheet(
-            title = entry.label + " — focus protection",
+            title = entry.label + " can wait.",
+            detail = "${(focusGuard.remainingSeconds(focusNow) + 59) / 60} min left. Open once keeps your focus session running.",
             actions = listOf(
                 "Return to focus" to {},
                 "Open once anyway" to { app.apps.launch(entry) },
-                "End protection and open" to { focusGuard = focusGuard.stop(); app.apps.launch(entry) },
+                "End protection and open" to { if (saveFocus(focusGuard.stop())) app.apps.launch(entry) },
             ),
             onDismiss = { blockedLaunch = null },
         )
     }
+    selectedTask?.let { task ->
+        ActionSheet(
+            title = task.title,
+            detail = listOfNotNull(task.due?.let { "Due $it" }, task.priority).joinToString(" · "),
+            actions = listOf(
+                "Mark complete" to { vm.change { e, _ -> e.setTaskStatus(task.id, "Done") } },
+                "Back to Home" to {},
+            ),
+            onDismiss = { selectedTask = null },
+        )
+    }
+    if (persistenceError) ActionSheet(
+        title = "Couldn’t save focus settings",
+        detail = "Please try again. Your previous settings are still in place.",
+        actions = listOf("OK" to {}),
+        onDismiss = { persistenceError = false },
+    )
 }

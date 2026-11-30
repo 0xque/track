@@ -1,0 +1,294 @@
+package art.querencia.track
+
+import android.app.role.RoleManager
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.os.Build
+import android.os.SystemClock
+import android.view.KeyEvent
+import androidx.compose.ui.test.assertDoesNotExist
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTouchInput
+import androidx.test.core.app.ActivityScenario
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import art.querencia.track.data.AppEntry
+import art.querencia.track.data.FocusGuard
+import art.querencia.track.data.PulseStore
+import art.querencia.track.data.PulseWorker
+import art.querencia.track.data.SyncState
+import java.io.File
+import java.time.LocalDate
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/**
+ * Real MainActivity + Rust/SQLite smoke checks. Run only on a disposable Android
+ * installation, with -e trackDisposable true. No test sets a default Home role,
+ * enables special access, bypasses system dialogs, or contacts a Track server.
+ *
+ * Repeat with the emulator at 360 dp, system font scale 2, animations disabled,
+ * and light/dark system modes. Evidence PNGs are actual UIAutomation captures
+ * under the app's external-files/smoke directory, never mock renderings.
+ */
+@RunWith(AndroidJUnit4::class)
+class LauncherSmokeTest {
+    @get:Rule val compose = createEmptyComposeRule()
+    private lateinit var app: TrackApp
+    private lateinit var fixture: AppEntry
+    private var scenario: ActivityScenario<MainActivity>? = null
+    private val taskPrefix = "Launcher smoke ${SystemClock.uptimeMillis()}"
+
+    @Before fun prepareDisposableInstallation() {
+        check(InstrumentationRegistry.getArguments().getString("trackDisposable") == "true") {
+            "These tests reset launcher preferences. Use only a disposable installation and pass -e trackDisposable true."
+        }
+        app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as TrackApp
+        app.prefs.serverUrl = ""
+        app.prefs.token = null
+        app.prefs.welcomeSeen = false
+        app.prefs.hidden = emptySet()
+        app.prefs.dock = emptyList()
+        app.prefs.monoIcons = true
+        assertTrue(PulseStore(app).disable())
+        PulseWorker.cancel(app)
+        assertTrue(app.prefs.saveFocusGuard(FocusGuard()))
+        val apps = runBlocking { app.apps.load() }
+        fixture = apps.firstOrNull { it.packageName == "com.android.settings" }
+            ?: apps.firstOrNull { candidate -> apps.count { it.label == candidate.label } == 1 }
+            ?: error("Install a launchable fixture app before running launcher smoke checks.")
+    }
+
+    @After fun cleanup() {
+        scenario?.close()
+        if (::app.isInitialized) {
+            app.engine.tasks(LocalDate.now().toString(), true)
+                .filter { it.title.contains(taskPrefix) }
+                .forEach { app.engine.deleteTask(it.id) }
+        }
+    }
+
+    private fun launchAndExplore() {
+        scenario = ActivityScenario.launch(MainActivity::class.java)
+        compose.onNode(hasScrollAction()).performScrollToNode(hasContentDescription("Explore Track without changing your Home app"))
+        compose.onNodeWithContentDescription("Explore Track without changing your Home app").performClick()
+        waitForHome()
+    }
+
+    private fun waitForHome() {
+        compose.waitUntil(10_000) {
+            compose.onAllNodes(hasContentDescription("Time ", substring = true)).fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNode(hasContentDescription("Time ", substring = true)).assertIsDisplayed()
+    }
+
+    private fun openDrawer() {
+        compose.onNodeWithContentDescription("Open app drawer").performClick()
+        compose.onNodeWithContentDescription("Search apps and tasks").assertIsDisplayed()
+    }
+
+    private fun search(text: String) {
+        compose.onNodeWithContentDescription("Search apps and tasks").performTextReplacement(text)
+    }
+
+    private fun waitForTasks() {
+        compose.waitUntil(10_000) {
+            compose.onAllNodesWithText("TASKS").fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
+    private fun waitForApp() {
+        compose.waitUntil(10_000) {
+            compose.onAllNodes(hasText(fixture.label) and hasClickAction()).fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
+    private fun back() {
+        InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+        compose.waitForIdle()
+    }
+
+    private fun capture(name: String) {
+        compose.waitForIdle()
+        val bitmap = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()
+            ?: error("Android could not capture its rendered screen.")
+        val label = InstrumentationRegistry.getArguments().getString("evidenceLabel", "default")
+            .replace(Regex("[^A-Za-z0-9_-]"), "_")
+        val directory = File(app.getExternalFilesDir(null), "smoke/$label").apply { mkdirs() }
+        File(directory, "$name.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        bitmap.recycle()
+    }
+
+    @Test fun firstRunStaysUnpairedAndDoesNotChangeHomeRole() {
+        val homeBefore = holdsHomeRole(app)
+        scenario = ActivityScenario.launch(MainActivity::class.java)
+        capture("welcome")
+        compose.onNode(hasScrollAction()).performScrollToNode(hasContentDescription("Explore Track without changing your Home app"))
+        compose.onNodeWithContentDescription("Explore Track without changing your Home app").performClick()
+        waitForHome()
+        capture("unpaired-home")
+        compose.onNodeWithText("FAVORITES").performScrollTo().assertIsDisplayed()
+        assertEquals(homeBefore, holdsHomeRole(app))
+        assertEquals("", app.prefs.serverUrl)
+        assertNull(app.prefs.token)
+        assertTrue(runBlocking { app.sync.sync().isSuccess })
+        assertEquals(SyncState.Local, app.sync.state.value)
+        scenario!!.recreate()
+        waitForHome()
+        compose.onNodeWithText("Make room\nfor today.").assertDoesNotExist()
+        openDrawer()
+        capture("unpaired-drawer")
+        compose.onNodeWithText("Close drawer").performClick()
+        compose.onNodeWithContentDescription("Open app drawer").assertIsDisplayed()
+        assertEquals(homeBefore, holdsHomeRole(app))
+    }
+
+    @Test fun offlineTaskSearchClearsAndCancelsSeparatelyAndGoChoosesTask() {
+        launchAndExplore()
+        val title = "${fixture.label} $taskPrefix"
+        compose.onNodeWithContentDescription("Add task").performScrollTo().performClick()
+        compose.onNodeWithContentDescription("New task name").performScrollTo().performTextInput(title)
+        compose.onNodeWithContentDescription("Save new task").performScrollTo().performClick()
+        compose.waitUntil(10_000) {
+            app.engine.tasks(LocalDate.now().toString(), false).any { it.title == title }
+        }
+        openDrawer()
+        search(fixture.label)
+        waitForTasks()
+        capture("task-search")
+        compose.onNodeWithContentDescription("Search apps and tasks").performImeAction()
+        compose.onNodeWithContentDescription("Mark complete").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Back to Home").performScrollTo().performClick()
+        assertTrue(app.engine.tasks(LocalDate.now().toString(), false).any { it.title == title })
+
+        openDrawer()
+        search("no-result-$taskPrefix")
+        compose.waitUntil(10_000) { compose.onAllNodesWithText("No matches").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("No matches").assertIsDisplayed()
+        capture("no-results")
+        compose.onNodeWithContentDescription("Clear search").performClick()
+        compose.onNodeWithContentDescription("Search apps and tasks").assertTextEquals("").assertIsFocused()
+        search(fixture.label)
+        compose.onNodeWithText("Cancel search").performClick()
+        compose.onNodeWithContentDescription("Search apps and tasks").assertDoesNotExist()
+        openDrawer()
+        compose.onNodeWithContentDescription("Search apps and tasks").assertTextEquals("")
+        search(title)
+        waitForTasks()
+        compose.onNode(hasText(title) and hasClickAction()).performClick()
+        compose.onNodeWithContentDescription("Mark complete").performScrollTo().performClick()
+        compose.waitUntil(10_000) {
+            app.engine.tasks(LocalDate.now().toString(), false).none { it.title == title }
+        }
+    }
+
+    @Test fun appMenuBackAndHiddenFavoriteRestorationSurviveRecreation() {
+        launchAndExplore()
+        openDrawer()
+        search(fixture.label)
+        waitForApp()
+        compose.onNode(hasText(fixture.label) and hasClickAction()).performTouchInput { longClick() }
+        compose.onNodeWithText("App info").assertIsDisplayed()
+        capture("anchored-app-menu")
+        back()
+        compose.onNodeWithText("App info").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Search apps and tasks").assertIsDisplayed()
+        compose.onNode(hasText(fixture.label) and hasClickAction()).performTouchInput { longClick() }
+        compose.onNodeWithText("Add to favorites").performScrollTo().performClick()
+        assertTrue(fixture.packageName in app.prefs.dock.orEmpty())
+        compose.onNodeWithText("Cancel search").performClick()
+        scenario!!.recreate()
+        waitForHome()
+        waitForApp()
+        compose.onNode(hasText(fixture.label) and hasClickAction()).performScrollTo().performTouchInput { longClick() }
+        compose.onNodeWithText("Hide from drawer").performScrollTo().performClick()
+        assertTrue(fixture.packageName in app.prefs.hidden)
+        scenario!!.recreate()
+        waitForHome()
+        compose.onNodeWithContentDescription("Settings").performScrollTo().performClick()
+        compose.onNodeWithText("Hidden apps").performScrollTo().performClick()
+        compose.onNodeWithContentDescription("Show ${fixture.label} in the app drawer").performScrollTo().assertIsDisplayed()
+        capture("settings-hidden-app")
+        compose.onNodeWithContentDescription("Show ${fixture.label} in the app drawer").performClick()
+        assertFalse(fixture.packageName in app.prefs.hidden)
+        compose.onNodeWithContentDescription("Back to Home").performScrollTo().performClick()
+        compose.onNode(hasText(fixture.label) and hasClickAction()).performScrollTo().assertIsDisplayed()
+        assertEquals(listOf(fixture.packageName), app.prefs.dock)
+    }
+
+    @Test fun focusDurationRestoresAndOneTimeBypassKeepsItsDeadline() {
+        launchAndExplore()
+        compose.onNodeWithContentDescription("Settings").performScrollTo().performClick()
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText("Focus protection"))
+        compose.onNodeWithText("Focus protection").performClick()
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText(fixture.label) and hasClickAction())
+        compose.onNode(hasText(fixture.label) and hasClickAction()).performClick()
+        compose.onNode(hasScrollAction()).performScrollToNode(hasContentDescription("15 minute focus session"))
+        compose.onNodeWithContentDescription("15 minute focus session").performClick()
+        compose.onNode(hasScrollAction()).performScrollToNode(hasContentDescription("Start 15 minute focus protection"))
+        compose.onNodeWithContentDescription("Start 15 minute focus protection").performClick()
+        compose.onNodeWithText("FOCUS IS ON").assertIsDisplayed()
+        val initial = app.prefs.loadFocusGuard()
+        assertTrue(initial.blocks(fixture.packageName, SystemClock.elapsedRealtime()))
+        assertTrue(initial.remainingSeconds(SystemClock.elapsedRealtime()) in 1L..900L)
+        scenario!!.recreate()
+        waitForHome()
+        assertEquals(initial.untilElapsedMs, app.prefs.loadFocusGuard().untilElapsedMs)
+        capture("focus-session")
+        openDrawer()
+        search(fixture.label)
+        waitForApp()
+        compose.onNode(hasText(fixture.label) and hasClickAction()).performClick()
+        compose.onNodeWithContentDescription("Open once anyway").performScrollTo().assertIsDisplayed()
+        capture("protected-app-confirmation")
+        compose.onNodeWithContentDescription("Open once anyway").performClick()
+        // Bring the same real launcher back; this does not request a Home role.
+        app.startActivity(Intent(app, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        waitForHome()
+        assertEquals(initial.untilElapsedMs, app.prefs.loadFocusGuard().untilElapsedMs)
+        openDrawer()
+        search(fixture.label)
+        waitForApp()
+        compose.onNode(hasText(fixture.label) and hasClickAction()).performClick()
+        compose.onNodeWithContentDescription("Open once anyway").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Return to focus").performScrollTo().performClick()
+        compose.onNodeWithContentDescription("End focus").performScrollTo().performClick()
+        assertFalse(app.prefs.loadFocusGuard().active(SystemClock.elapsedRealtime()))
+        assertTrue(fixture.packageName in app.prefs.loadFocusGuard().packages)
+    }
+
+    private fun holdsHomeRole(context: Context): Boolean = if (Build.VERSION.SDK_INT >= 29) {
+        context.getSystemService(RoleManager::class.java)?.isRoleHeld(RoleManager.ROLE_HOME) == true
+    } else {
+        context.packageManager.resolveActivity(
+            Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), PackageManager.MATCH_DEFAULT_ONLY,
+        )?.activityInfo?.packageName == context.packageName
+    }
+}

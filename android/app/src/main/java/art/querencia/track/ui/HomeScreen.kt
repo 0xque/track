@@ -1,15 +1,12 @@
 package art.querencia.track.ui
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.animateIntAsState
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.slideInVertically
+import android.text.format.DateFormat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -18,10 +15,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -37,12 +31,18 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import art.querencia.track.data.SyncState
 import art.querencia.track.ui.mobile.MobileCommand
 import art.querencia.track.ui.mobile.MobileSectionHeading
@@ -53,14 +53,15 @@ import art.querencia.track.ui.mobile.prioritySummary
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
+import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
+import java.util.Locale
 import kotlinx.coroutines.delay
-import uniffi.track_core.ChapterItem
-import uniffi.track_core.ExamItem
 import uniffi.track_core.HabitItem
 import uniffi.track_core.TaskItem
 import uniffi.track_core.TodayView
 
+/** A launcher first: time and apps do not depend on a server or a loaded snapshot. */
 @Composable
 fun HomeScreen(
     today: TodayView?,
@@ -70,277 +71,201 @@ fun HomeScreen(
     onToggleTask: (TaskItem) -> Unit,
     onAddTask: (String) -> Unit,
     onToggleHabit: (HabitItem) -> Unit,
+    focusSeconds: Long = 0,
+    protectedApps: Int = 0,
+    onEndFocus: () -> Unit = {},
     footer: @Composable () -> Unit = {},
 ) {
     LazyColumn(
         contentPadding = contentPadding,
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-        modifier = Modifier.padding(horizontal = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(24.dp),
+        modifier = Modifier.padding(horizontal = 24.dp),
     ) {
-        item { Header(today, syncState, onSettings) }
-        if (today == null) return@LazyColumn
-        item(key = "priorities") { PrioritiesCard(today, onToggleTask, onAddTask) }
-        today.nextExam?.let { exam -> item { Reveal(1) { ExamCard(exam) } } }
-        if (today.habits.isNotEmpty()) item { Reveal(3) { HabitsCard(today, onToggleHabit) } }
-        item { Reveal(4) { StudyCard(today.studyChapter, today.focusMinutes.toInt()) } }
-        item { Reveal(5) { footer() } }
-    }
-}
-
-/** Fades and lifts each card in with a small stagger, like the web dashboard. */
-@Composable
-private fun Reveal(index: Int, content: @Composable () -> Unit) {
-    var visible by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) {
-        delay(index * 70L)
-        visible = true
-    }
-    AnimatedVisibility(
-        visible = visible,
-        enter = fadeIn(tween(320)) + slideInVertically(tween(380)) { it / 10 },
-    ) { content() }
-}
-
-@Composable
-private fun Header(today: TodayView?, sync: SyncState, onSettings: () -> Unit) {
-    Column(Modifier.padding(top = 8.dp, bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(today?.dateLabel?.uppercase() ?: "", TrackType.Label, Modifier.weight(1f))
-            Box(Modifier.pressable(onClick = onSettings).padding(8.dp)) { SlidersIcon(TrackColors.MutedForeground) }
+        item(key = "clock") { HomeClock() }
+        item(key = "priorities") {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    MobileSectionHeading(
+                        title = "Today",
+                        detail = if (today == null) "Your phone, ready when you are." else
+                            prioritySummary(today.openTasks, today.dueToday, today.overdueTasks),
+                        modifier = Modifier.weight(1f),
+                    )
+                    Box(
+                        Modifier.size(48.dp).clickable(role = Role.Button, onClick = onSettings)
+                            .semantics { contentDescription = "Settings" },
+                        contentAlignment = Alignment.Center,
+                    ) { SlidersIcon(TrackColors.Foreground) }
+                }
+                if (focusSeconds > 0) {
+                    FocusPanel(focusSeconds, protectedApps, onEndFocus)
+                } else if (today == null) {
+                    Text("Tasks are loading. Your clock, apps and Favorites are available.", TrackType.Small)
+                } else {
+                    if (today.topTasks.isEmpty()) Text("A little room to think. Add your next task.", TrackType.Small)
+                    today.topTasks.forEach { task ->
+                        key(task.id) {
+                            TaskRow(task, onToggleTask)
+                            Divider()
+                        }
+                    }
+                    morePriorities(today.openTasks, today.topTasks.size)?.let { Text(it, TrackType.Small) }
+                    AddTaskField(onAddTask)
+                }
+            }
         }
-        val name = today?.name?.let { ", $it" }.orEmpty()
-        Text("${today?.greeting ?: "Hello"}$name", TrackType.Display)
-        today?.let { SyncLine(it, sync) }
+        // Always available, even while the local database is loading or reporting an error.
+        item(key = "favorites") { footer() }
+        if (today != null) {
+            if (today.nextExam != null || today.habits.isNotEmpty() || today.studyChapter != null) {
+                item(key = "more") { LocalDetails(today, onToggleHabit) }
+            }
+            item(key = "sync") { SyncLine(today, syncState) }
+        }
+    }
+}
+
+@Composable
+private fun HomeClock() {
+    var now by remember { mutableStateOf(ZonedDateTime.now()) }
+    val context = LocalContext.current
+    LaunchedEffect(Unit) {
+        while (true) {
+            now = ZonedDateTime.now()
+            delay(1000)
+        }
+    }
+    val use24Hour = DateFormat.is24HourFormat(context)
+    val time = now.format(DateTimeFormatter.ofPattern(if (use24Hour) "HH:mm" else "h:mm"))
+    Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(now.format(DateTimeFormatter.ofPattern("EEE, d MMM", Locale.getDefault())).uppercase(), TrackType.Label)
+        val scale = LocalDensity.current.fontScale
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            // Clock remains complete at 200% type; all other content can grow and scroll.
+            val size = minOf(76f, maxWidth.value / (3.25f * scale)).sp
+            Text(
+                time,
+                TrackType.Number.copy(fontSize = size, lineHeight = size * 1.1f, fontWeight = FontWeight.SemiBold, letterSpacing = (-3).sp),
+                Modifier.semantics { contentDescription = "Time $time" },
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+@Composable
+private fun FocusPanel(seconds: Long, selected: Int, onEnd: () -> Unit) {
+    Column(
+        Modifier.fillMaxWidth().background(TrackColors.Card, RoundedCornerShape(20.dp)).padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text("FOCUS IS ON", TrackType.Label, Modifier.semantics { heading() })
+        Text("${seconds / 60}:${(seconds % 60).toString().padStart(2, '0')}", TrackType.Number)
+        Text("$selected apps ask before opening. Open once keeps your timer running.", TrackType.Small)
+        MobileCommand("End focus", onEnd)
     }
 }
 
 @Composable
 private fun SyncLine(today: TodayView, sync: SyncState) {
-    val (text, color) = when {
-        sync is SyncState.Failed -> sync.message to TrackColors.Destructive
-        sync is SyncState.Running -> "Syncing…" to TrackColors.MutedForeground
-        today.lastSync == null -> "Not synced yet" to TrackColors.MutedForeground
+    val text = when {
+        sync is SyncState.Local -> "On this phone · pairing is optional"
+        sync is SyncState.Failed -> "Offline · changes stay on this phone"
+        sync is SyncState.Running -> "Syncing…"
+        today.lastSync == null -> "On this phone · ready to sync"
         else -> {
             val ago = runCatching { Duration.between(Instant.parse(today.lastSync), Instant.now()).toMinutes() }.getOrDefault(0)
-            val rel = when {
-                ago < 1 -> "just now"
-                ago < 60 -> "${ago}m ago"
-                ago < 1440 -> "${ago / 60}h ago"
-                else -> "${ago / 1440}d ago"
-            }
-            val pending = if (today.pendingOps > 0u) " · ${today.pendingOps} waiting to sync" else ""
-            "Synced $rel$pending" to TrackColors.MutedForeground
+            val relative = when { ago < 1 -> "just now"; ago < 60 -> "${ago}m ago"; ago < 1440 -> "${ago / 60}h ago"; else -> "${ago / 1440}d ago" }
+            "Synced $relative" + if (today.pendingOps > 0u) " · ${today.pendingOps} waiting" else ""
         }
     }
-    Text(text, TrackType.Small.copy(color = color))
-}
-
-@Composable
-private fun ExamCard(exam: ExamItem) {
-    val days by animateIntAsState(exam.daysLeft.toInt().coerceAtLeast(0), tween(900), label = "days")
-    TrackCard {
-        Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("$days", TrackType.Number.copy(color = if (exam.daysLeft <= 7) TrackColors.Chart3 else TrackColors.Foreground))
-            Column(Modifier.padding(bottom = 6.dp)) {
-                Text(if (exam.daysLeft == 1L) "DAY TO GO" else "DAYS TO GO", TrackType.Label)
-                Text(exam.name, TrackType.Title, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-        }
-        exam.targetPct?.let { Text("Target ${it.toInt()}% · ${formatDate(exam.date)}", TrackType.Small) }
-    }
-}
-
-@Composable
-private fun PrioritiesCard(today: TodayView, onToggle: (TaskItem) -> Unit, onAdd: (String) -> Unit) {
-    TrackCard {
-        MobileSectionHeading(
-            title = "Today’s priorities",
-            detail = prioritySummary(today.openTasks, today.dueToday, today.overdueTasks),
-        )
-        if (today.topTasks.isEmpty()) {
-            Text("Nothing pending. Add a task below.", TrackType.Small)
-        }
-        today.topTasks.forEach { task ->
-            key(task.id) {
-                Box(Modifier.fillMaxWidth().height(1.dp).background(TrackColors.Border))
-                TaskRow(task, onToggle)
-            }
-        }
-        morePriorities(today.openTasks, today.topTasks.size)?.let { Text(it, TrackType.Small) }
-        AddTaskField(onAdd)
-    }
+    Text(text, TrackType.Small)
 }
 
 @Composable
 private fun TaskRow(task: TaskItem, onToggle: (TaskItem) -> Unit) {
     var saving by remember(task.id) { mutableStateOf(false) }
-    LaunchedEffect(saving) {
-        // A local success removes the row. If it stays after a failure, allow retry.
-        if (saving) {
-            delay(1200)
-            saving = false
+    LaunchedEffect(saving) { if (saving) { delay(1200); saving = false } }
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Box(
+            Modifier.size(48.dp).clickable(enabled = !saving, role = Role.Button) { saving = true; onToggle(task) }
+                .semantics { contentDescription = if (saving) "Saving ${task.title}" else "Mark ${task.title} complete" },
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(Modifier.size(22.dp).border(1.dp, TrackColors.MutedForeground, CircleShape), contentAlignment = Alignment.Center) {
+                if (saving) CheckIcon(TrackColors.Foreground)
+            }
         }
-    }
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(task.title, TrackType.BodyMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)
-            Text(
-                taskMeta(task),
-                TrackType.Small.copy(
-                    color = when {
-                        task.overdue -> TrackColors.Destructive
-                        task.priority == "High" -> priorityColor(task.priority)
-                        else -> TrackColors.MutedForeground
-                    },
-                ),
-            )
+            Text(taskMeta(task), TrackType.Small)
         }
-        MobileCommand(
-            label = if (saving) "Saving…" else "Done",
-            modifier = Modifier.widthIn(min = 72.dp),
-            accessibilityLabel = if (saving) "Saving ${task.title}" else "Mark ${task.title} complete",
-            enabled = !saving,
-            onClick = {
-                if (!saving) {
-                    saving = true
-                    onToggle(task)
-                }
-            },
-        )
     }
 }
 
 @Composable
 private fun AddTaskField(onAdd: (String) -> Unit) {
+    var expanded by rememberSaveable { mutableStateOf(false) }
     var text by rememberSaveable { mutableStateOf("") }
+    if (!expanded) {
+        MobileCommand("Add task", { expanded = true })
+        return
+    }
     val submit = {
         val title = text.trim()
-        if (title.isNotEmpty()) {
-            text = ""
-            onAdd(title)
-        }
+        if (title.isNotEmpty()) { onAdd(title); text = ""; expanded = false }
     }
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text("New task", TrackType.Small.copy(color = TrackColors.Foreground))
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            BasicTextField(
-                value = text,
-                onValueChange = { text = it.take(200) },
-                singleLine = true,
-                textStyle = TrackType.Body,
-                cursorBrush = SolidColor(TrackColors.Ring),
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(onDone = { submit() }),
-                modifier = Modifier.weight(1f).mobileInputLabel("New task name"),
-                decorationBox = { input ->
-                    val shape = RoundedCornerShape(10.dp)
-                    Box(
-                        Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 48.dp)
-                            .clip(shape)
-                            .background(TrackColors.Muted)
-                            .border(1.dp, TrackColors.Border, shape)
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
-                        contentAlignment = Alignment.CenterStart,
-                    ) {
-                        if (text.isEmpty()) {
-                            Text(
-                                "Task name",
-                                TrackType.Small,
-                                Modifier.mobileDecorativeHint(),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                        input()
-                    }
-                },
-            )
-            MobileCommand(label = "Add", accessibilityLabel = "Add task", enabled = text.isNotBlank(), primary = true, onClick = submit)
-        }
-    }
-}
-
-@Composable
-private fun HabitsCard(today: TodayView, onToggle: (HabitItem) -> Unit) {
-    TrackCard {
-        Row {
-            Text("HABITS", TrackType.Label, Modifier.weight(1f))
-            Text("${today.habitsDone}/${today.habits.size} today", TrackType.Small)
-        }
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(today.habits, key = { it.id }) { habit ->
-                val bg by animateFloatAsState(if (habit.doneToday) 1f else 0f, tween(200), label = "habit")
-                Row(
-                    Modifier
-                        .pressable { onToggle(habit) }
-                        .clip(RoundedCornerShape(TrackShapes.Radius))
-                        .background(androidx.compose.ui.graphics.lerp(TrackColors.Muted, TrackColors.Ring, bg))
-                        .border(1.dp, TrackColors.Border, RoundedCornerShape(TrackShapes.Radius))
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    val ink = if (habit.doneToday) TrackColors.PrimaryForeground else TrackColors.Foreground
-                    Text(habit.name, TrackType.BodyMedium.copy(color = ink))
-                    if (habit.streak > 0u) Text("${habit.streak}d", TrackType.Label.copy(color = ink.copy(alpha = 0.7f)))
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("New task", TrackType.Small)
+        BasicTextField(
+            value = text,
+            onValueChange = { text = it.take(200) },
+            singleLine = true,
+            textStyle = TrackType.Body,
+            cursorBrush = SolidColor(TrackColors.Ring),
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { submit() }),
+            modifier = Modifier.fillMaxWidth().mobileInputLabel("New task name"),
+            decorationBox = { input ->
+                Box(Modifier.fillMaxWidth().heightIn(min = 48.dp).background(TrackColors.Muted, RoundedCornerShape(12.dp)).padding(12.dp), contentAlignment = Alignment.CenterStart) {
+                    if (text.isEmpty()) Text("What needs your attention?", TrackType.Small, Modifier.mobileDecorativeHint())
+                    input()
                 }
-            }
+            },
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            MobileCommand("Add", submit, accessibilityLabel = "Save new task", enabled = text.isNotBlank(), primary = true)
+            MobileCommand("Cancel", { expanded = false }, accessibilityLabel = "Cancel adding task")
         }
     }
 }
 
 @Composable
-private fun StudyCard(chapter: ChapterItem?, focusMinutes: Int) {
-    TrackCard {
-        Row {
-            Text("STUDY", TrackType.Label, Modifier.weight(1f))
-            Text("$focusMinutes min focus today", TrackType.Small)
-        }
-        if (chapter == null) {
-            Text("Syncing your syllabus…", TrackType.Small)
-        } else {
-            Text("${chapter.subject.uppercase()} · UP NEXT", TrackType.Label.copy(color = TrackColors.Ring))
-            Text(chapter.name, TrackType.Title)
-            val mastery by animateFloatAsState((chapter.mastery / 100.0).toFloat().coerceIn(0f, 1f), tween(700), label = "mastery")
-            Box(Modifier.fillMaxWidth().height(4.dp).clip(CircleShape).background(TrackColors.Secondary)) {
-                Box(Modifier.fillMaxWidth(mastery).height(4.dp).background(TrackColors.Ring))
+private fun LocalDetails(today: TodayView, onToggleHabit: (HabitItem) -> Unit) {
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        MobileCommand(if (expanded) "Less for today" else "More for today", { expanded = !expanded })
+        if (expanded) {
+            today.nextExam?.let { Text("${it.daysLeft.coerceAtLeast(0)} days · ${it.name}", TrackType.BodyMedium) }
+            today.habits.forEach { habit ->
+                MobileCommand((if (habit.doneToday) "✓ " else "") + habit.name, { onToggleHabit(habit) }, accessibilityLabel = "${if (habit.doneToday) "Undo" else "Complete"} habit ${habit.name}")
             }
-            Text("Mastery ${chapter.mastery.toInt()}%", TrackType.Small)
+            today.studyChapter?.let { Text("Next chapter · ${it.name}\n${it.subject} · ${it.mastery.toInt()}% mastery", TrackType.Small) }
+            Text("${today.focusMinutes} min recorded today", TrackType.Small)
         }
     }
 }
 
-private fun priorityColor(priority: String): Color = when (priority) {
-    "High" -> TrackColors.Destructive
-    "Medium" -> TrackColors.Chart3
-    else -> TrackColors.Input
-}
+@Composable
+private fun Divider() = Box(Modifier.fillMaxWidth().height(1.dp).background(TrackColors.Border))
 
 private val shortDate = DateTimeFormatter.ofPattern("MMM d")
-
 fun formatDate(iso: String): String = runCatching { LocalDate.parse(iso).format(shortDate) }.getOrDefault(iso)
-
 private fun taskMeta(task: TaskItem): String {
-    val due = task.due?.let { d ->
-        val date = runCatching { LocalDate.parse(d) }.getOrNull()
+    val due = task.due?.let { value ->
+        val date = runCatching { LocalDate.parse(value) }.getOrNull()
         val today = LocalDate.now()
-        when {
-            date == null -> d
-            date.isBefore(today) -> "Overdue · ${formatDate(d)}"
-            date == today -> "Today"
-            date == today.plusDays(1) -> "Tomorrow"
-            else -> formatDate(d)
-        }
+        when { date == null -> value; date.isBefore(today) -> "Overdue · ${formatDate(value)}"; date == today -> "Today"; date == today.plusDays(1) -> "Tomorrow"; else -> formatDate(value) }
     }
-    val sync = if (task.unsynced) "not synced" else null
-    return listOfNotNull(task.priority, due, sync).joinToString(" · ")
+    return listOfNotNull(due, task.priority, if (task.unsynced) "On this phone" else null).joinToString(" · ")
 }

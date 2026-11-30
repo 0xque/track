@@ -38,7 +38,7 @@ jobs:
           fi
           echo "Installing $platform"
           "$manager" --channel=3 --install "$platform" "ndk;27.2.12479018"
-          rustup target add aarch64-linux-android armv7-linux-androideabi
+          rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
           cargo install cargo-ndk --locked
       - working-directory: android
         run: |

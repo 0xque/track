@@ -4,6 +4,9 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -51,6 +54,10 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -63,6 +70,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import art.querencia.track.data.AppEntry
 import art.querencia.track.data.AppsRepo
 import art.querencia.track.ui.mobile.ShortcutPopup
@@ -87,7 +95,7 @@ fun AppIcon(
     val loaded by produceState<Loaded?>(null, packageName, mono) {
         value = Loaded(if (mono) repo.monoIcon(packageName) else repo.icon(packageName))
     }
-    Box(Modifier.size(size), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(size).clearAndSetSemantics {}, contentAlignment = Alignment.Center) {
         val bitmap = loaded?.bitmap
         when {
             loaded == null -> {}
@@ -115,6 +123,7 @@ internal fun AppDrawer(
     onHandlePositioned: (LayoutCoordinates) -> Unit,
     onClose: () -> Unit,
     onLaunch: (AppEntry) -> Unit,
+    onOpenTask: (TaskItem) -> Unit,
     onHide: (AppEntry) -> Unit,
     onToggleDock: (AppEntry) -> Unit,
     mono: Boolean,
@@ -125,6 +134,15 @@ internal fun AppDrawer(
     var menuFor by remember { mutableStateOf<AppEntry?>(null) }
     val keyboard = LocalSoftwareKeyboardController.current
     val closeFocus = remember { FocusRequester() }
+    val searchFocus = remember { FocusRequester() }
+    val focusManager = LocalFocusManager.current
+    val fontScale = LocalDensity.current.fontScale
+    fun cancelSearch() {
+        query = ""
+        focusManager.clearFocus()
+        keyboard?.hide()
+        onClose()
+    }
     LaunchedEffect(active) {
         if (active) {
             closeFocus.requestFocus()
@@ -138,7 +156,10 @@ internal fun AppDrawer(
             // Names that start with the query come first.
             .sortedByDescending { it.label.startsWith(query.trim(), ignoreCase = true) }
     }
-    val tasks by produceState(emptyList<TaskItem>(), query) { value = taskMatches(query.trim()) }
+    val tasks by produceState(emptyList<TaskItem>(), query) {
+        value = emptyList()
+        value = taskMatches(query.trim())
+    }
 
     val accessibility = if (active) Modifier else Modifier.semantics { hideFromAccessibility() }
     Column(
@@ -162,13 +183,13 @@ internal fun AppDrawer(
                     .clip(CircleShape)
                     .border(1.dp, Color.Black, CircleShape)
                     .focusRequester(closeFocus)
-                    .clickable(role = Role.Button, enabled = active, onClick = onClose)
+                    .clickable(role = Role.Button, enabled = active, onClick = ::cancelSearch)
                     .padding(horizontal = 12.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Box(Modifier.width(16.dp).height(2.dp).background(Color.Black, CircleShape))
-                Text("Close drawer", TrackType.Small.copy(color = Color.Black))
+                Text(if (query.isEmpty()) "Close drawer" else "Cancel search", TrackType.Small.copy(color = Color.Black))
             }
         }
         Row(
@@ -176,7 +197,8 @@ internal fun AppDrawer(
                 .padding(horizontal = 16.dp, vertical = 12.dp)
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(TrackShapes.Radius))
-                .border(1.dp, Color.Black, RoundedCornerShape(TrackShapes.Radius))
+                .background(Color(0xFFF0F0EE))
+                .border(1.dp, Color(0xFFD9D9D5), RoundedCornerShape(TrackShapes.Radius))
                 .padding(horizontal = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -190,8 +212,10 @@ internal fun AppDrawer(
                 textStyle = TrackType.Body.copy(color = Color.Black),
                 cursorBrush = SolidColor(Color.Black),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
-                keyboardActions = KeyboardActions(onGo = { matches.firstOrNull()?.let(onLaunch) }),
-                modifier = Modifier.weight(1f).semantics { contentDescription = "Search apps and tasks" },
+                keyboardActions = KeyboardActions(onGo = {
+                    tasks.firstOrNull()?.let(onOpenTask) ?: matches.firstOrNull()?.let(onLaunch)
+                }),
+                modifier = Modifier.weight(1f).focusRequester(searchFocus).semantics { contentDescription = "Search apps and tasks" },
                 decorationBox = { input ->
                     Box(Modifier.fillMaxWidth().heightIn(min = 48.dp), contentAlignment = Alignment.CenterStart) {
                         if (query.isEmpty()) {
@@ -205,10 +229,20 @@ internal fun AppDrawer(
                     }
                 },
             )
+            if (query.isNotEmpty()) {
+                Box(
+                    Modifier.size(48.dp).clickable(role = Role.Button, enabled = active) {
+                        query = ""
+                        searchFocus.requestFocus()
+                        keyboard?.show()
+                    }.semantics { contentDescription = "Clear search" },
+                    contentAlignment = Alignment.Center,
+                ) { Text("×", TrackType.Title.copy(color = Color.Black), Modifier.clearAndSetSemantics {}) }
+            }
         }
 
         LazyVerticalGrid(
-            columns = GridCells.Adaptive(76.dp),
+            columns = GridCells.Adaptive(maxOf(76f, 48f + 20f * fontScale).dp),
             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
             modifier = Modifier.fillMaxSize(),
@@ -217,8 +251,14 @@ internal fun AppDrawer(
             if (tasks.isNotEmpty()) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     Column(Modifier.padding(horizontal = 8.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text("TASKS", TrackType.Label.copy(color = Color.Black))
-                        tasks.forEach { Text(it.title, TrackType.BodyMedium.copy(color = Color.Black)) }
+                        Text("TASKS", TrackType.Label.copy(color = Color.Black), Modifier.semantics { heading() })
+                        tasks.forEach { task ->
+                            Row(
+                                Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                                    .clickable(enabled = active, role = Role.Button) { onOpenTask(task) }
+                                    .padding(vertical = 8.dp),
+                            ) { Text(task.title, TrackType.BodyMedium.copy(color = Color.Black)) }
+                        }
                     }
                 }
             }
@@ -245,7 +285,7 @@ internal fun AppDrawer(
                             ShortcutPopup(
                                 title = app.label,
                                 actions = listOf(
-                                    (if (app.packageName in dock) "Remove from dock" else "Add to dock") to { onToggleDock(app) },
+                                    (if (app.packageName in dock) "Remove from favorites" else "Add to favorites") to { onToggleDock(app) },
                                     (if (app.packageName in protectedApps) "Remove from focus protection" else "Add to focus protection") to { onToggleProtection(app) },
                                     "Hide from drawer" to { onHide(app) },
                                     "App info" to { repo.appInfo(app.packageName) },
@@ -261,7 +301,10 @@ internal fun AppDrawer(
             }
             if (matches.isEmpty() && tasks.isEmpty()) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
-                    Text("No matches", TrackType.Small.copy(color = Color.Black, textAlign = TextAlign.Center), Modifier.fillMaxWidth().padding(24.dp))
+                    Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("No matches", TrackType.Title.copy(color = Color.Black, textAlign = TextAlign.Center))
+                        Text("Try a different app or task name.", TrackType.Small.copy(color = Color(0xFF595957), textAlign = TextAlign.Center))
+                    }
                 }
             }
         }
@@ -269,23 +312,28 @@ internal fun AppDrawer(
 }
 
 @Composable
-fun ActionSheet(title: String, actions: List<Pair<String, () -> Unit>>, onDismiss: () -> Unit) {
-    Dialog(onDismissRequest = onDismiss) {
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(TrackShapes.Radius))
-                .background(TrackColors.Popover)
-                .border(1.dp, TrackColors.Border, RoundedCornerShape(TrackShapes.Radius))
-                .padding(8.dp),
-        ) {
-            Text(title.uppercase(), TrackType.Label, Modifier.padding(horizontal = 12.dp, vertical = 10.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            actions.forEach { (label, action) ->
-                Text(
-                    label,
-                    TrackType.Body.copy(color = if (label == "Uninstall") TrackColors.Destructive else TrackColors.Foreground),
-                    Modifier.fillMaxWidth().pressable(scale = 0.98f) { onDismiss(); action() }.padding(horizontal = 12.dp, vertical = 14.dp),
-                )
+fun ActionSheet(title: String, actions: List<Pair<String, () -> Unit>>, onDismiss: () -> Unit, detail: String? = null) {
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        PaperSurface {
+            val maxSheetHeight = (LocalConfiguration.current.screenHeightDp - 24).coerceAtLeast(120).dp
+            Box(Modifier.fillMaxSize().pointerInput(onDismiss) { detectTapGestures { onDismiss() } }, contentAlignment = Alignment.BottomCenter) {
+                Column(
+                    Modifier.fillMaxWidth().heightIn(max = maxSheetHeight).clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
+                        .background(TrackColors.Background)
+                        .pointerInput(Unit) { detectTapGestures {} }
+                        .verticalScroll(rememberScrollState())
+                        .windowInsetsPadding(WindowInsets.safeDrawing)
+                        .padding(24.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Text(title, TrackType.Display, Modifier.semantics { heading() })
+                    detail?.let { Text(it, TrackType.Body) }
+                    actions.forEachIndexed { index, (label, action) ->
+                        art.querencia.track.ui.mobile.MobileCommand(
+                            label, { onDismiss(); action() }, Modifier.fillMaxWidth(), primary = index == 0,
+                        )
+                    }
+                }
             }
         }
     }

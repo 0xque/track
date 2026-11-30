@@ -53,6 +53,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import kotlin.math.abs
 import kotlin.math.sign
+import art.querencia.track.ui.LauncherPaper
 
 private class DrawerHandles {
     var viewport: LayoutCoordinates? = null
@@ -143,7 +144,7 @@ internal fun DrawerScene(
                             shape = sheetShape
                             clip = true
                         }
-                        .background(Color.White),
+                        .background(LauncherPaper),
                 ) {
                     drawer { handles.close = it }
                 }
