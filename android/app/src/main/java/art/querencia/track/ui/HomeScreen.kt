@@ -15,9 +15,10 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -29,8 +30,10 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -38,10 +41,15 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import art.querencia.track.data.SyncState
+import art.querencia.track.ui.mobile.MobileCommand
+import art.querencia.track.ui.mobile.MobileSectionHeading
+import art.querencia.track.ui.mobile.mobileDecorativeHint
+import art.querencia.track.ui.mobile.mobileInputLabel
+import art.querencia.track.ui.mobile.morePriorities
+import art.querencia.track.ui.mobile.prioritySummary
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
@@ -71,8 +79,8 @@ fun HomeScreen(
     ) {
         item { Header(today, syncState, onSettings) }
         if (today == null) return@LazyColumn
+        item(key = "priorities") { PrioritiesCard(today, onToggleTask, onAddTask) }
         today.nextExam?.let { exam -> item { Reveal(1) { ExamCard(exam) } } }
-        item { Reveal(2) { PrioritiesCard(today, onToggleTask, onAddTask) } }
         if (today.habits.isNotEmpty()) item { Reveal(3) { HabitsCard(today, onToggleHabit) } }
         item { Reveal(4) { StudyCard(today.studyChapter, today.focusMinutes.toInt()) } }
         item { Reveal(5) { footer() } }
@@ -145,71 +153,119 @@ private fun ExamCard(exam: ExamItem) {
 @Composable
 private fun PrioritiesCard(today: TodayView, onToggle: (TaskItem) -> Unit, onAdd: (String) -> Unit) {
     TrackCard {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("PRIORITIES", TrackType.Label, Modifier.weight(1f))
-            val summary = buildList {
-                if (today.overdueTasks > 0u) add("${today.overdueTasks} overdue")
-                if (today.dueToday > 0u) add("${today.dueToday} due today")
-                if (isEmpty()) add("${today.openTasks} open")
-            }.joinToString(" · ")
-            Text(summary, TrackType.Small.copy(color = if (today.overdueTasks > 0u) TrackColors.Destructive else TrackColors.MutedForeground))
+        MobileSectionHeading(
+            title = "Today’s priorities",
+            detail = prioritySummary(today.openTasks, today.dueToday, today.overdueTasks),
+        )
+        if (today.topTasks.isEmpty()) {
+            Text("Nothing pending. Add a task below.", TrackType.Small)
         }
-        if (today.topTasks.isEmpty()) Text("Nothing pending. Add something below.", TrackType.Small)
-        today.topTasks.forEach { task -> TaskRow(task, onToggle) }
+        today.topTasks.forEach { task ->
+            key(task.id) {
+                Box(Modifier.fillMaxWidth().height(1.dp).background(TrackColors.Border))
+                TaskRow(task, onToggle)
+            }
+        }
+        morePriorities(today.openTasks, today.topTasks.size)?.let { Text(it, TrackType.Small) }
         AddTaskField(onAdd)
     }
 }
 
 @Composable
 private fun TaskRow(task: TaskItem, onToggle: (TaskItem) -> Unit) {
-    var done by remember(task.id) { mutableStateOf(false) }
-    val fill by animateFloatAsState(if (done) 1f else 0f, tween(220), label = "tick")
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Box(
-            Modifier
-                .pressable { done = true; onToggle(task) }
-                .size(24.dp)
-                .clip(CircleShape)
-                .background(TrackColors.Ring.copy(alpha = fill))
-                .border(1.5.dp, if (done) TrackColors.Ring else TrackColors.Input, CircleShape),
-            contentAlignment = Alignment.Center,
-        ) { if (done) CheckIcon(TrackColors.PrimaryForeground, 14.dp) }
-        Column(Modifier.weight(1f)) {
-            Text(
-                task.title,
-                TrackType.BodyMedium.copy(textDecoration = if (done) TextDecoration.LineThrough else null),
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(taskMeta(task), TrackType.Small.copy(color = if (task.overdue) TrackColors.Destructive else TrackColors.MutedForeground))
+    var saving by remember(task.id) { mutableStateOf(false) }
+    LaunchedEffect(saving) {
+        // A local success removes the row. If it stays after a failure, allow retry.
+        if (saving) {
+            delay(1200)
+            saving = false
         }
-        Box(Modifier.size(8.dp).clip(CircleShape).background(priorityColor(task.priority)))
+    }
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(task.title, TrackType.BodyMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)
+            Text(
+                taskMeta(task),
+                TrackType.Small.copy(
+                    color = when {
+                        task.overdue -> TrackColors.Destructive
+                        task.priority == "High" -> priorityColor(task.priority)
+                        else -> TrackColors.MutedForeground
+                    },
+                ),
+            )
+        }
+        MobileCommand(
+            label = if (saving) "Saving…" else "Done",
+            modifier = Modifier.widthIn(min = 72.dp),
+            accessibilityLabel = if (saving) "Saving ${task.title}" else "Mark ${task.title} complete",
+            enabled = !saving,
+            onClick = {
+                if (!saving) {
+                    saving = true
+                    onToggle(task)
+                }
+            },
+        )
     }
 }
 
 @Composable
 private fun AddTaskField(onAdd: (String) -> Unit) {
-    var text by remember { mutableStateOf("") }
-    val submit = { if (text.isNotBlank()) { onAdd(text); text = "" } }
-    Box(
-        Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(TrackShapes.Radius))
-            .background(TrackColors.Muted)
-            .border(1.dp, TrackColors.Border, RoundedCornerShape(TrackShapes.Radius))
-            .padding(horizontal = 12.dp, vertical = 10.dp),
-    ) {
-        if (text.isEmpty()) Text("Add a task", TrackType.Small)
-        BasicTextField(
-            value = text,
-            onValueChange = { text = it.take(200) },
-            singleLine = true,
-            textStyle = TrackType.Body,
-            cursorBrush = SolidColor(TrackColors.Ring),
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-            keyboardActions = KeyboardActions(onDone = { submit() }),
-            modifier = Modifier.fillMaxWidth(),
-        )
+    var text by rememberSaveable { mutableStateOf("") }
+    val submit = {
+        val title = text.trim()
+        if (title.isNotEmpty()) {
+            text = ""
+            onAdd(title)
+        }
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text("New task", TrackType.Small.copy(color = TrackColors.Foreground))
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            BasicTextField(
+                value = text,
+                onValueChange = { text = it.take(200) },
+                singleLine = true,
+                textStyle = TrackType.Body,
+                cursorBrush = SolidColor(TrackColors.Ring),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { submit() }),
+                modifier = Modifier.weight(1f).mobileInputLabel("New task name"),
+                decorationBox = { input ->
+                    val shape = RoundedCornerShape(10.dp)
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .clip(shape)
+                            .background(TrackColors.Muted)
+                            .border(1.dp, TrackColors.Border, shape)
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        contentAlignment = Alignment.CenterStart,
+                    ) {
+                        if (text.isEmpty()) {
+                            Text(
+                                "Task name",
+                                TrackType.Small,
+                                Modifier.mobileDecorativeHint(),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        input()
+                    }
+                },
+            )
+            MobileCommand(label = "Add", accessibilityLabel = "Add task", enabled = text.isNotBlank(), primary = true, onClick = submit)
+        }
     }
 }
 
