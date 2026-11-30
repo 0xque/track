@@ -49,7 +49,8 @@ export function TabBar({
     if (!list || !marker) return;
     const place = (box: Box) => {
       if (variant === "underline") {
-        marker.style.transform = `translateX(${box.left}px) scaleX(${box.width})`;
+        // A narrow tab list can wrap. Follow the selected row as well as its x-position.
+        marker.style.transform = `translate(${box.left}px, ${box.top + box.height}px) scaleX(${box.width})`;
         return;
       }
       const right = list.clientWidth - box.left - box.width;
