@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.dp
 fun Modifier.pressable(
     onLongClick: (() -> Unit)? = null,
     scale: Float = 0.96f,
+    onLongClickLabel: String? = null,
     onClick: () -> Unit,
 ): Modifier {
     val source = remember { MutableInteractionSource() }
@@ -42,7 +43,13 @@ fun Modifier.pressable(
     )
     return this
         .graphicsLayer { scaleX = s; scaleY = s }
-        .combinedClickable(interactionSource = source, indication = null, onLongClick = onLongClick, onClick = onClick)
+        .combinedClickable(
+            interactionSource = source,
+            indication = null,
+            onLongClickLabel = onLongClickLabel,
+            onLongClick = onLongClick,
+            onClick = onClick,
+        )
 }
 
 /** A bordered surface on the card color: Track's basic container. */
