@@ -1,6 +1,7 @@
 import "@/styles/calendar.css";
 import Link from "next/link";
-import { Page } from "@/components/track/page";
+import { CalendarDays, Plus } from "lucide-react";
+import { Surface } from "@/vendor/querencia/Primitives";
 import { getCalendarItems } from "@/lib/calendar/aggregate";
 import { getEventRow } from "@/lib/calendar/events";
 import { eventFormValues, blankEventFormValues } from "@/lib/calendar/form-values";
@@ -21,7 +22,7 @@ import {
   shiftDate,
   type CalendarQuery,
 } from "@/lib/calendar/url";
-import { CalendarToolbar, FilterBar } from "./_components/chrome";
+import { CalendarControls, PeriodNavigation } from "./_components/chrome";
 import { DayAgenda, UpcomingList, WeekColumns } from "./_components/agenda";
 import { EventForm } from "./_components/event-form";
 import { MonthGrid, type GridDay } from "./_components/month-grid";
@@ -53,14 +54,30 @@ export default async function CalendarPage({ searchParams }: { searchParams: Sea
   const formOpen = editing !== undefined || query.isNew;
   const formKey = editing ? `event-${editing.id}` : `new-${query.date}`;
 
+  const heading = headingFor(query, range.from, range.to);
+  const navigation = <PeriodNavigation query={query} today={today} />;
+  const hasSidebar = query.view === "month" || reminders.length > 0;
+
   return (
-    <Page
-      kicker="Life"
-      title="Calendar"
-      lede="Your events, with tasks, exams, goals, milestones and dates from their own pages."
-    >
-      <CalendarToolbar query={query} today={today} heading={headingFor(query, range.from, range.to)} />
-      <FilterBar query={query} />
+    <main className="tk-page calendar-workspace" id="main">
+      <header className="cal-page-head">
+        <div>
+          <p className="cal-kicker"><CalendarDays size={15} aria-hidden="true" /> Planning</p>
+          <h1>Calendar</h1>
+          <p>See what’s scheduled and what’s due.</p>
+        </div>
+        <Link
+          href={calendarHref(query, { isNew: true, event: null })}
+          prefetch={false}
+          className="q-button cal-new"
+          data-variant="primary"
+        >
+          <Plus size={16} aria-hidden="true" /> New event
+        </Link>
+      </header>
+
+      <CalendarControls query={query} />
+      <p className="sr-only" role="status" aria-live="polite">{heading}</p>
 
       {missingEvent ? (
         <p className="tk-callout" role="status">
@@ -81,24 +98,32 @@ export default async function CalendarPage({ searchParams }: { searchParams: Sea
         />
       ) : null}
 
-      <RemindersPanel reminders={reminders} />
-
-      <div className="cal-body" data-view={query.view}>
-        {query.view === "month" ? <MonthView query={query} today={today} byDay={byDay} /> : null}
-        {query.view === "week" ? (
-          <WeekColumns
-            days={weekDays(range.from, today, byDay)}
-            query={query}
-          />
-        ) : null}
-        {query.view === "day" ? (
-          <DayAgenda date={query.date} items={byDay.get(query.date) ?? []} query={query} />
-        ) : null}
-        {query.view === "upcoming" ? (
-          <UpcomingList groups={upcomingGroups(byDay)} query={query} />
+      <div className="cal-body" data-view={query.view} data-sidebar={hasSidebar || undefined}>
+        <div className="cal-viewport">
+          {query.view === "day" ? (
+            <DayAgenda date={query.date} items={byDay.get(query.date) ?? []} query={query} navigation={navigation} />
+          ) : (
+            <Surface title={heading} heading="h2" actions={navigation}>
+              {query.view === "month" ? <MonthView query={query} today={today} byDay={byDay} /> : null}
+              {query.view === "week" ? (
+                <WeekColumns days={weekDays(range.from, today, byDay)} query={query} />
+              ) : null}
+              {query.view === "upcoming" ? (
+                <UpcomingList groups={upcomingGroups(byDay)} query={query} />
+              ) : null}
+            </Surface>
+          )}
+        </div>
+        {hasSidebar ? (
+          <aside className="cal-sidebar" aria-label={query.view === "month" ? "Selected day and reminders" : "Calendar reminders"}>
+            {query.view === "month" ? (
+              <DayAgenda date={query.date} items={byDay.get(query.date) ?? []} query={query} selected />
+            ) : null}
+            <RemindersPanel reminders={reminders} />
+          </aside>
         ) : null}
       </div>
-    </Page>
+    </main>
   );
 }
 
@@ -129,6 +154,7 @@ function MonthView({
       isToday: date === today,
       isSelected: date === query.date,
       count: list.length,
+      preview: list[0]?.title,
       categories: categoriesOf(list),
       overdue,
       href: calendarHref(query, { date, event: null, isNew: false }),
@@ -136,15 +162,12 @@ function MonthView({
     };
   });
   return (
-    <>
-      <MonthGrid
-        days={days}
-        weekdayLabels={WEEKDAYS}
-        previousHref={calendarHref(query, { date: shiftDate("month", query.date, -1), event: null, isNew: false })}
-        nextHref={calendarHref(query, { date: shiftDate("month", query.date, 1), event: null, isNew: false })}
-      />
-      <DayAgenda date={query.date} items={byDay.get(query.date) ?? []} query={query} />
-    </>
+    <MonthGrid
+      days={days}
+      weekdayLabels={WEEKDAYS}
+      previousHref={calendarHref(query, { date: shiftDate("month", query.date, -1), event: null, isNew: false })}
+      nextHref={calendarHref(query, { date: shiftDate("month", query.date, 1), event: null, isNew: false })}
+    />
   );
 }
 

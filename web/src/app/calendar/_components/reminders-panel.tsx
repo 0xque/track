@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Surface } from "@/vendor/querencia/Primitives";
 import type { UpcomingReminder } from "@/lib/calendar/reminders";
 import { REMINDER_WINDOW_HOURS } from "@/lib/calendar/model";
 
@@ -6,9 +7,8 @@ import { REMINDER_WINDOW_HOURS } from "@/lib/calendar/model";
 export function RemindersPanel({ reminders }: { reminders: UpcomingReminder[] }) {
   if (!reminders.length) return null;
   return (
-    <section className="cal-reminders" aria-labelledby="cal-reminders-title">
-      <h2 id="cal-reminders-title">Reminders</h2>
-      <p className="cal-hint">Events not yet started with a reminder in the next {REMINDER_WINDOW_HOURS} hours. Shown here only; nothing is pushed to your phone.</p>
+    <Surface title="Reminders" heading="h2"
+      description={`Next ${REMINDER_WINDOW_HOURS} hours. In-app only.`}>
       <ul className="cal-list">
         {reminders.map((reminder) => (
           <li key={reminder.id} className="cal-item cal-reminder">
@@ -28,6 +28,6 @@ export function RemindersPanel({ reminders }: { reminders: UpcomingReminder[] })
           </li>
         ))}
       </ul>
-    </section>
+    </Surface>
   );
 }
