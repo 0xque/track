@@ -110,11 +110,15 @@ async function stopAuto(s){
   if(domains.length)await api.permissions.remove({origins:blockConfig(domains,1,"").origins});
   await save(s);
 }
+function autoBlockConfig(s,domains=s.autoDomains){
+  const config=blockConfig(domains,1,s.server);
+  return {...config,origins:[...config.origins,s.server+"/*"]};
+}
 async function followFocus(s){
   if(!s.autoFocus)return;
   let expiry=0,status="Not in a focus phase";
   try{
-    const config=blockConfig(s.autoDomains,1,s.server);
+    const config=autoBlockConfig(s);
     if(!await api.permissions.contains({origins:config.origins}))throw new Error("Site permissions revoked");
     const start=Date.now(),rev=coverRevision;
     const response=await fetch(s.server+"/api/integrations/focus",{headers:{authorization:"Bearer "+s.token},redirect:"error",credentials:"omit",cache:"no-store",signal:AbortSignal.timeout(5000)});
@@ -134,7 +138,7 @@ async function followFocus(s){
 }
 async function startAuto(s,domains,coverExisting){
   if(s.blockUntil||s.autoFocus)throw new Error("Stop the current block first.");
-  const config=blockConfig(domains,1,s.server);
+  const config=autoBlockConfig(s,domains);
   if(!s.token||!await api.permissions.contains({origins:config.origins}))throw new Error("Pair and grant site permissions first.");
   s.coverExisting=coverExisting===true;s.autoFocus=true;s.autoDomains=config.domains;s.autoStatus="Connecting";await save(s);await followFocus(s);
 }
@@ -180,8 +184,11 @@ api.permissions.onRemoved.addListener(removed=>{
     const s=await load();
     if(removed.permissions?.includes("tabs")){await resetAnchor();s.last=null;await save(s);}
     const domains=s.autoFocus?s.autoDomains:s.blockDomains;
-    if(domains.length&&!await api.permissions.contains({origins:blockConfig(domains,1,s.server).origins})){
-      if(s.autoFocus)await stopAuto(s);else await clearBlock(s);
+    if(domains.length){
+      const {origins}=s.autoFocus?autoBlockConfig(s):blockConfig(domains,1,s.server);
+      if(!await api.permissions.contains({origins})){
+        if(s.autoFocus)await stopAuto(s);else await clearBlock(s);
+      }
     }
   });
 });
