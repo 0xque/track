@@ -267,6 +267,7 @@ private fun TrackContent(
                     syncState = syncState,
                     contentPadding = PaddingValues(top = safeTop + 16.dp, bottom = 72.dp),
                     onSettings = { settingsOpen = true },
+                    onStudy = { activity?.startActivity(Intent(activity, StudyActivity::class.java)) },
                     onToggleTask = { t -> vm.change { e, _ -> e.setTaskStatus(t.id, "Done") } },
                     onAddTask = { title -> vm.change { e, _ -> e.addTask(title, "Medium", null, null) } },
                     onToggleHabit = { h -> vm.change { e, date -> e.toggleHabit(h.id, date) } },

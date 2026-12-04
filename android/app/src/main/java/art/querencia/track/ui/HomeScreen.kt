@@ -74,6 +74,7 @@ fun HomeScreen(
     focusSeconds: Long = 0,
     protectedApps: Int = 0,
     onEndFocus: () -> Unit = {},
+    onStudy: (() -> Unit)? = null,
     footer: @Composable () -> Unit = {},
 ) {
     LazyColumn(
@@ -82,6 +83,7 @@ fun HomeScreen(
         modifier = Modifier.padding(horizontal = 24.dp),
     ) {
         item(key = "clock") { HomeClock() }
+        if (onStudy != null) item(key = "study") { MobileCommand("Study", onStudy, Modifier.fillMaxWidth(), primary = true) }
         item(key = "priorities") {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
