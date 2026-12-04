@@ -74,7 +74,6 @@ fun HomeScreen(
     focusSeconds: Long = 0,
     protectedApps: Int = 0,
     onEndFocus: () -> Unit = {},
-    onStudy: (() -> Unit)? = null,
     footer: @Composable () -> Unit = {},
 ) {
     LazyColumn(
@@ -83,7 +82,6 @@ fun HomeScreen(
         modifier = Modifier.padding(horizontal = 24.dp),
     ) {
         item(key = "clock") { HomeClock() }
-        if (onStudy != null) item(key = "study") { MobileCommand("Study", onStudy, Modifier.fillMaxWidth(), primary = true) }
         item(key = "priorities") {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -271,4 +269,28 @@ private fun taskMeta(task: TaskItem): String {
         when { date == null -> value; date.isBefore(today) -> "Overdue · ${formatDate(value)}"; date == today -> "Today"; date == today.plusDays(1) -> "Tomorrow"; else -> formatDate(value) }
     }
     return listOfNotNull(due, task.priority, if (task.unsynced) "On this phone" else null).joinToString(" · ")
+}
+
+/** Existing synced tasks and habits, placed in Plan without a second launcher surface. */
+@Composable
+internal fun LauncherPlanTasks(
+    today: TodayView?,
+    syncState: SyncState,
+    onToggleTask: (TaskItem) -> Unit,
+    onAddTask: (String) -> Unit,
+    onToggleHabit: (HabitItem) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        MobileSectionHeading("Tasks", if (today == null) "Loading your tasks." else
+            prioritySummary(today.openTasks, today.dueToday, today.overdueTasks))
+        if (today != null) {
+            today.topTasks.forEach { item -> key(item.id) { TaskRow(item, onToggleTask); Divider() } }
+            morePriorities(today.openTasks, today.topTasks.size)?.let { Text(it, TrackType.Small) }
+            AddTaskField(onAddTask)
+            if (today.nextExam != null || today.habits.isNotEmpty() || today.studyChapter != null) {
+                LocalDetails(today, onToggleHabit)
+            }
+            SyncLine(today, syncState)
+        }
+    }
 }

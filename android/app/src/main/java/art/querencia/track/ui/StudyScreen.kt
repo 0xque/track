@@ -8,6 +8,10 @@ import android.text.format.DateFormat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.activity.compose.BackHandler
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -68,7 +72,18 @@ private val appointmentFormat = DateTimeFormatter.ofPattern("EEE, d MMM · h:mm 
 private val hairline = Color.White.copy(alpha = .12f)
 
 @Composable
-internal fun StudyScreen(app: TrackApp, done: () -> Unit) {
+internal fun StudyScreen(
+    app: TrackApp,
+    apps: List<AppEntry>,
+    pins: List<String>,
+    onSavePins: (List<String>) -> Boolean,
+    onLaunchApp: (AppEntry) -> Unit,
+    onOpenApps: () -> Unit,
+    onSettings: () -> Unit,
+    homePresses: Int,
+    drawerVisible: Boolean,
+    planTasks: @Composable () -> Unit,
+) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
     val store = remember { StudyStore(context) }
@@ -85,19 +100,26 @@ internal fun StudyScreen(app: TrackApp, done: () -> Unit) {
     var edit by rememberSaveable { mutableStateOf<String?>(null) }
     var chooseApps by rememberSaveable { mutableStateOf(false) }
     var report by remember { mutableStateOf<String?>(null) }
-    var pins by remember { mutableStateOf(store.pins()) }
-    var apps by remember { mutableStateOf<List<AppEntry>>(emptyList()) }
     var tab by rememberSaveable { mutableStateOf("Today") }
     var importing by rememberSaveable { mutableStateOf(false) }
     var search by rememberSaveable { mutableStateOf("") }
     var scene by remember { mutableStateOf(IntSize.Zero) }
     val boot = remember { store.boot }
     val studyZone = java.time.ZoneId.of("Asia/Kolkata")
-    val optical = Build.VERSION.SDK_INT >= 33
-    LaunchedEffect(Unit) {
-        apps = app.apps.load().filterNot { it.packageName in app.prefs.hidden }.distinctBy { it.packageName }
+    val dark = TrackColors.isDark
+    val highContrast = if (Build.VERSION.SDK_INT >= 34)
+        (context.getSystemService(android.app.UiModeManager::class.java)?.contrast ?: 0f) >= .5f
+        else false
+    val optical = Build.VERSION.SDK_INT >= 33 && dark && !highContrast
+    val owner = LocalLifecycleOwner.current
+    LaunchedEffect(homePresses) {
+        if (homePresses > 0) { tab = "Today"; chooseApps = false; edit = null; importing = false; test = false }
     }
-    LaunchedEffect(Unit) {
+    BackHandler(enabled = !drawerVisible && (tab != "Today" || test)) {
+        if (test) test = false else tab = "Today"
+    }
+    LaunchedEffect(owner) {
+        owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
         while (true) {
             val now = SystemClock.elapsedRealtime()
             elapsed = now
@@ -117,6 +139,7 @@ internal fun StudyScreen(app: TrackApp, done: () -> Unit) {
                 }
             }
             delay(1000)
+        }
         }
     }
     val active = running?.remainingSeconds(elapsed, boot)?.takeIf { it > 0 } ?: 0L
@@ -149,8 +172,10 @@ internal fun StudyScreen(app: TrackApp, done: () -> Unit) {
     val scale = LocalDensity.current.fontScale
     val clockSize = minOf(78f, 90f / scale).sp
     val wantsGlass = optical && (glass || test)
-    Column(Modifier.fillMaxSize().onSizeChanged { scene = it }.studyWallpaper(test)
-        .windowInsetsPadding(WindowInsets.safeDrawing)) {
+    val testing = test && optical
+    val wallpaper = if (dark) Modifier.studyWallpaper(testing) else Modifier.background(TrackColors.Background)
+    Column(Modifier.fillMaxSize().onSizeChanged { scene = it }.then(wallpaper)
+        .windowInsetsPadding(WindowInsets.safeDrawing).padding(bottom = 48.dp)) {
         LazyColumn(
             modifier = Modifier.fillMaxWidth().weight(1f).imePadding(),
             contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = 18.dp, bottom = 24.dp),
@@ -158,8 +183,8 @@ internal fun StudyScreen(app: TrackApp, done: () -> Unit) {
         ) {
             item {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    MobileCommand("Back", done, accessibilityLabel = "Back to launcher")
-                    Text("Study", TrackType.BodyMedium, Modifier.weight(1f).semantics { heading() })
+                    Text("Track", TrackType.BodyMedium, Modifier.weight(1f).semantics { heading() })
+                    MobileCommand("Settings", onSettings)
                     if (optical) {
                         MobileCommand(if (glass) "Glass on" else "Glass off", {
                             glass = !glass
@@ -179,7 +204,7 @@ internal fun StudyScreen(app: TrackApp, done: () -> Unit) {
                     }
                 }
             }
-            if (tab == "Today" && test) item {
+            if (tab == "Today" && testing) item {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Box(Modifier.fillMaxWidth(), contentAlignment = if (lensOnRight) Alignment.CenterEnd else Alignment.CenterStart) {
                         Box(Modifier.fillMaxWidth(.76f).height(77.dp)
@@ -196,7 +221,7 @@ internal fun StudyScreen(app: TrackApp, done: () -> Unit) {
             }
             if (tab == "Today") item {
                 val label = if (active > 0) "FOCUS" else "NEXT UP"
-                Column(Modifier.fillMaxWidth().studySurface(wantsGlass, scene.width.toFloat(), scene.height.toFloat(), test, refract || !test)
+                Column(Modifier.fillMaxWidth().studySurface(wantsGlass, scene.width.toFloat(), scene.height.toFloat(), testing, refract || !testing)
                     .padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(label, TrackType.Label)
                     if (active > 0) {
@@ -230,20 +255,17 @@ internal fun StudyScreen(app: TrackApp, done: () -> Unit) {
             if (tab == "Apps" || (tab == "Today" && active == 0L)) {
             item {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Study apps", TrackType.Title, Modifier.weight(1f).semantics { heading() })
+                    Text("Pinned apps", TrackType.Title, Modifier.weight(1f).semantics { heading() })
                     MobileCommand("Choose apps", { search = ""; chooseApps = true })
                 }
             }
+            if (tab == "Apps") item { MobileCommand("All apps", onOpenApps) }
             val chosen = pins.mapNotNull { pkg -> apps.firstOrNull { it.packageName == pkg } }
             if (chosen.isEmpty()) item { Text("Choose up to ten apps to keep here.", TrackType.Small) }
             items(chosen.chunked(4)) { group ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     group.forEach { entry ->
-                        StudyAppTile(app, entry, Modifier.weight(1f)) {
-                            if (app.prefs.loadFocusGuard().blocks(entry.packageName, SystemClock.elapsedRealtime())) {
-                                report = "${entry.label} is protected by your Focus settings."
-                            } else app.apps.launch(entry)
-                        }
+                        StudyAppTile(app, entry, Modifier.weight(1f)) { onLaunchApp(entry) }
                     }
                     repeat(4 - group.size) { Spacer(Modifier.weight(1f)) }
                 }
@@ -277,6 +299,7 @@ internal fun StudyScreen(app: TrackApp, done: () -> Unit) {
                     Text("Edit", TrackType.Small)
                 }
             }
+            item { planTasks() }
             }
             if (optical && tab == "Today") item {
                 MobileCommand(if (test) "Done testing" else "Test the glass", {
@@ -286,7 +309,7 @@ internal fun StudyScreen(app: TrackApp, done: () -> Unit) {
             }
         }
         Row(Modifier.fillMaxWidth().padding(start = 26.dp, end = 26.dp, bottom = 10.dp)
-            .studySurface(wantsGlass, scene.width.toFloat(), scene.height.toFloat(), test, refract || !test)
+            .studySurface(wantsGlass, scene.width.toFloat(), scene.height.toFloat(), testing, refract || !testing)
             .padding(4.dp).selectableGroup(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             listOf("Today", "Plan", "Apps").forEach { label ->
                 val selected = tab == label
@@ -325,7 +348,7 @@ internal fun StudyScreen(app: TrackApp, done: () -> Unit) {
                     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(selected,
                         enabled = selected || pins.size < 10, role = Role.Checkbox, onValueChange = { on ->
                             val updated = if (on) pins + entry.packageName else pins - entry.packageName
-                            if (store.savePins(updated)) pins = updated else report = "Couldn't save your Study apps."
+                            if (!onSavePins(updated)) report = "Couldn't save your pinned apps."
                         }).padding(8.dp), verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Box(Modifier.size(18.dp).border(1.dp, TrackColors.MutedForeground, CircleShape)

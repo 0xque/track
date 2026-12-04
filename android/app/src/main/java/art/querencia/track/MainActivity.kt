@@ -52,11 +52,12 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import art.querencia.track.data.AppEntry
 import art.querencia.track.data.FocusGuard
+import art.querencia.track.data.StudyStore
 import art.querencia.track.data.ThemeMode
 import art.querencia.track.ui.ActionSheet
 import art.querencia.track.ui.AppDrawer
-import art.querencia.track.ui.Favorites
-import art.querencia.track.ui.HomeScreen
+import art.querencia.track.ui.LauncherPlanTasks
+import art.querencia.track.ui.StudyScreen
 import art.querencia.track.ui.SettingsScreen
 import art.querencia.track.ui.WelcomeScreen
 import art.querencia.track.ui.TrackColors
@@ -66,7 +67,6 @@ import art.querencia.track.ui.TrackTheme
 import art.querencia.track.ui.mobile.DrawerAnchor
 import art.querencia.track.ui.mobile.DrawerScene
 import art.querencia.track.ui.mobile.rememberDrawerMotion
-import art.querencia.track.ui.mobile.reorderFavoritePins
 import uniffi.track_core.TaskItem
 
 class MainActivity : ComponentActivity() {
@@ -165,7 +165,8 @@ private fun TrackContent(
 
     var apps by remember { mutableStateOf<List<AppEntry>>(emptyList()) }
     var hidden by remember { mutableStateOf(app.prefs.hidden) }
-    var dockPins by remember { mutableStateOf(app.prefs.dock) }
+    val studyStore = remember { StudyStore(app) }
+    var dockPins by remember { mutableStateOf(studyStore.savedPins() ?: app.prefs.dock) }
     var settingsOpen by rememberSaveable { mutableStateOf(false) }
     var welcomeOpen by remember { mutableStateOf(!app.prefs.welcomeSeen) }
     val drawerMotion = rememberDrawerMotion()
@@ -175,6 +176,7 @@ private fun TrackContent(
     var blockedLaunch by remember { mutableStateOf<AppEntry?>(null) }
     var selectedTask by remember { mutableStateOf<TaskItem?>(null) }
     var persistenceError by remember { mutableStateOf(false) }
+    var pinProblem by remember { mutableStateOf<String?>(null) }
     val window = (LocalContext.current as? Activity)?.window
     val activity = LocalContext.current as? Activity
     val view = LocalView.current
@@ -232,18 +234,18 @@ private fun TrackContent(
     val visible = remember(apps, hidden) { apps.filter { it.packageName !in hidden } }
     val defaultDock = remember(apps) { if (apps.isEmpty()) emptyList() else app.apps.defaultDock(apps) }
     val dock = dockPins ?: defaultDock
-    val favorites = remember(dock, visible) {
-        dock.mapNotNull { pkg -> visible.firstOrNull { it.packageName == pkg } }.take(7)
-    }
     val hiddenApps = remember(apps, hidden) { apps.filter { it.packageName in hidden } }
 
-    fun saveDock(list: List<String>) {
+    fun saveDock(list: List<String>): Boolean {
+        if (list.size > 10 || !studyStore.savePins(list)) return false
         dockPins = list
-        app.prefs.dock = list
+        return true
     }
     fun toggleDock(entry: AppEntry) {
         val pkg = entry.packageName
-        saveDock(if (pkg in dock) dock - pkg else (dock + pkg).takeLast(7))
+        val updated = if (pkg in dock) dock - pkg else dock + pkg
+        if (updated.size > 10) pinProblem = "Track Home has room for ten pinned apps."
+        else if (!saveDock(updated)) pinProblem = "Your previous pinned apps are still in place."
     }
     fun toggleProtection(entry: AppEntry) {
         saveFocus(focusGuard.toggle(entry.packageName))
@@ -262,34 +264,23 @@ private fun TrackContent(
             enabled = !settingsOpen,
             onOpen = { drawerMotion.settleAt(DrawerAnchor.Open) },
             home = {
-                HomeScreen(
-                    today = today,
-                    syncState = syncState,
-                    contentPadding = PaddingValues(top = safeTop + 16.dp, bottom = 72.dp),
+                StudyScreen(
+                    app = app,
+                    apps = visible.distinctBy { it.packageName },
+                    pins = dock,
+                    onSavePins = ::saveDock,
+                    onLaunchApp = ::launch,
+                    onOpenApps = { drawerMotion.settleAt(DrawerAnchor.Open) },
                     onSettings = { settingsOpen = true },
-                    onStudy = { activity?.startActivity(Intent(activity, StudyActivity::class.java)) },
-                    onToggleTask = { t -> vm.change { e, _ -> e.setTaskStatus(t.id, "Done") } },
-                    onAddTask = { title -> vm.change { e, _ -> e.addTask(title, "Medium", null, null) } },
-                    onToggleHabit = { h -> vm.change { e, date -> e.toggleHabit(h.id, date) } },
-                    focusSeconds = focusGuard.remainingSeconds(focusNow),
-                    protectedApps = focusGuard.packages.size,
-                    onEndFocus = { saveFocus(focusGuard.stop()) },
-                    footer = {
-                        Favorites(
-                            entries = favorites,
-                            repo = app.apps,
-                            mono = mono,
-                            enabled = !drawerMotion.visible && !settingsOpen,
-                            protectedApps = focusGuard.packages,
-                            onLaunch = ::launch,
-                            onToggleProtection = ::toggleProtection,
-                            onToggleDock = ::toggleDock,
-                            onHide = ::hideApp,
-                            onDrop = { original, reordered ->
-                                if (favorites.map { it.packageName } == original) {
-                                    reorderFavoritePins(dock, original, reordered)?.let(::saveDock)
-                                }
-                            },
+                    homePresses = homePresses,
+                    drawerVisible = drawerMotion.visible,
+                    planTasks = {
+                        LauncherPlanTasks(
+                            today = today,
+                            syncState = syncState,
+                            onToggleTask = { t -> vm.change { e, _ -> e.setTaskStatus(t.id, "Done") } },
+                            onAddTask = { title -> vm.change { e, _ -> e.addTask(title, "Medium", null, null) } },
+                            onToggleHabit = { h -> vm.change { e, date -> e.toggleHabit(h.id, date) } },
                         )
                     },
                 )
@@ -388,6 +379,10 @@ private fun TrackContent(
             ),
             onDismiss = { selectedTask = null },
         )
+    }
+    pinProblem?.let { issue ->
+        ActionSheet(title = "Couldn’t pin app", detail = issue,
+            actions = listOf("OK" to {}), onDismiss = { pinProblem = null })
     }
     if (persistenceError) ActionSheet(
         title = "Couldn’t save focus settings",

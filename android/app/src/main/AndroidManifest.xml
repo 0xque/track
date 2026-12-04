@@ -33,7 +33,6 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.Track">
 
-        <activity android:name=".StudyActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
         <activity
             android:name=".MainActivity"
             android:exported="true"

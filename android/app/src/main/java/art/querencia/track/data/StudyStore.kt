@@ -63,7 +63,8 @@ internal class StudyStore(context: Context) {
     var minutes: Int
         get() = if (prefs.getInt("minutes", 25) == 50) 50 else 25
         set(value) { prefs.edit().putInt("minutes", value).apply() }
-    fun pins(): List<String> = prefs.getString("pins", "").orEmpty().split(',').filter { it.isNotBlank() }.distinct().take(10)
+    // Null means the user has not customised this list; keep their previous launcher dock as a fallback.
+    fun savedPins(): List<String>? = prefs.getString("pins", null)?.split(',')?.filter { it.isNotBlank() }?.distinct()?.take(10)
     fun savePins(value: List<String>) = prefs.edit().putString("pins", value.distinct().take(10).joinToString(",")).commit()
     fun sessions(): List<StudySession> = runCatching {
         val array = JSONArray(prefs.getString("sessions", "[]"))

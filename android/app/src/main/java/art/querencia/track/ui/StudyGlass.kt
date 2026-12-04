@@ -105,6 +105,8 @@ internal fun Modifier.studyWallpaper(test: Boolean): Modifier {
 internal fun Modifier.studySurface(
     glass: Boolean, sceneWidth: Float, sceneHeight: Float, test: Boolean = false, refraction: Boolean = true,
 ): Modifier {
+    val surface = TrackColors.Card
+    val border = TrackColors.Border
     val lens = remember(glass) { if (glass && Build.VERSION.SDK_INT >= 33) runCatching { NativeStudyShader(LENS) }.getOrNull() else null }
     var origin by remember { mutableStateOf(Offset.Zero) }
     return onGloballyPositioned { origin = it.positionInRoot() }.drawBehind {
@@ -113,8 +115,8 @@ internal fun Modifier.studySurface(
             lens.lens(sceneWidth, minOf(sceneHeight, 790.dp.toPx()), size.width, size.height, origin, refraction, test, radius)
             drawIntoCanvas { it.nativeCanvas.drawRoundRect(0f, 0f, size.width, size.height, radius, radius, lens.paint) }
         } else {
-            drawRoundRect(Color(0xff202125), cornerRadius = CornerRadius(radius))
-            drawRoundRect(Color.White.copy(alpha = .12f), cornerRadius = CornerRadius(radius), style = Stroke(1.dp.toPx()))
+            drawRoundRect(surface, cornerRadius = CornerRadius(radius))
+            drawRoundRect(border, cornerRadius = CornerRadius(radius), style = Stroke(1.dp.toPx()))
         }
     }
 }
