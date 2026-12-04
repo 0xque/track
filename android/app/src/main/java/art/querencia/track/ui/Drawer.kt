@@ -39,6 +39,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -49,7 +50,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -68,7 +68,6 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import art.querencia.track.data.AppEntry
@@ -78,10 +77,7 @@ import art.querencia.track.ui.mobile.ShortcutPopup
 import art.querencia.track.ui.mobile.shortcutMenuKey
 import uniffi.track_core.TaskItem
 
-/**
- * An app icon in the chosen style. In line mode, apps without a themed-icon layer get an
- * outlined tile with their initial, so the list stays visually consistent.
- */
+/** Use authored keylines in line mode, with native themed and label fallbacks. */
 @Composable
 fun AppIcon(
     repo: AppsRepo,
@@ -91,25 +87,25 @@ fun AppIcon(
     label: String = "",
     ink: Color = TrackColors.Foreground,
 ) {
-    val generation = repo.iconGeneration
-    val loaded by produceState<AppIconResult?>(repo.cachedIcon(packageName, mono), repo, packageName, mono, generation) {
-        value = repo.cachedIcon(packageName, mono)
-        value = repo.loadIcon(packageName, mono)
+    val glyph = if (mono) launcherGlyphFor(packageName) else null
+    if (glyph != null) {
+        // A visible keyline needs no PackageManager call, coroutine or bitmap.
+        LauncherMonoIcon(size = size, ink = ink, glyph = glyph)
+        return
     }
-    Box(Modifier.size(size).clearAndSetSemantics {}, contentAlignment = Alignment.Center) {
+    val generation = repo.iconGeneration
+    key(repo, packageName, mono, generation) {
+        val loaded by produceState<AppIconResult?>(repo.cachedIcon(packageName, mono)) {
+            value = repo.loadIcon(packageName, mono)
+        }
         val bitmap = loaded?.bitmap
-        when {
-            loaded == null -> {}
-            bitmap != null -> Image(
-                bitmap,
-                contentDescription = null,
-                modifier = Modifier.size(size),
-                colorFilter = if (mono) ColorFilter.tint(ink) else null,
-            )
-            mono -> Box(
-                Modifier.size(size * 0.86f).border(1.6.dp, ink, RoundedCornerShape(size * 0.28f)),
-                contentAlignment = Alignment.Center,
-            ) { Text(label.take(1).uppercase(), TrackType.Title.copy(fontSize = (size.value * 0.42f).sp, color = ink)) }
+        if (mono) {
+            // Keep the plate stable while a platform-themed icon is loaded.
+            LauncherMonoIcon(size = size, ink = ink, bitmap = bitmap, label = label)
+        } else {
+            Box(Modifier.size(size).clearAndSetSemantics {}, contentAlignment = Alignment.Center) {
+                bitmap?.let { Image(it, contentDescription = null, modifier = Modifier.size(size)) }
+            }
         }
     }
 }

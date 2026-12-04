@@ -69,11 +69,15 @@ internal class DrawerMotion(private val scope: CoroutineScope) {
             return
         }
         settle = scope.launch {
-            AnimationState(initialValue = progress, initialVelocity = velocity).animateTo(
+            val start = progress
+            AnimationState(
+                initialValue = start,
+                initialVelocity = drawerSettleVelocity(start, anchor.progress, velocity),
+            ).animateTo(
                 targetValue = anchor.progress,
                 animationSpec = spring(
                     dampingRatio = Spring.DampingRatioNoBouncy,
-                    stiffness = Spring.StiffnessMediumLow,
+                    stiffness = DRAWER_SPRING_STIFFNESS,
                     visibilityThreshold = 0.001f,
                 ),
             ) {
