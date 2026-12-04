@@ -19,6 +19,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
@@ -32,18 +34,21 @@ fun Modifier.pressable(
     onLongClick: (() -> Unit)? = null,
     scale: Float = 0.96f,
     onLongClickLabel: String? = null,
+    enabled: Boolean = true,
     onClick: () -> Unit,
 ): Modifier {
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
+    val reducedMotion = rememberCoroutineScope().coroutineContext[MotionDurationScale]?.scaleFactor == 0f
     val s by animateFloatAsState(
-        targetValue = if (pressed) scale else 1f,
+        targetValue = if (pressed && !reducedMotion) scale else 1f,
         animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
         label = "press",
     )
     return this
         .graphicsLayer { scaleX = s; scaleY = s }
         .combinedClickable(
+            enabled = enabled,
             interactionSource = source,
             indication = null,
             onLongClickLabel = onLongClickLabel,

@@ -31,7 +31,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -46,6 +45,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.semantics
@@ -53,6 +53,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import kotlin.math.abs
 import kotlin.math.sign
+import art.querencia.track.ui.TrackColors
 
 private class DrawerHandles {
     var viewport: LayoutCoordinates? = null
@@ -80,24 +81,33 @@ internal fun DrawerScene(
     val systemGestures = WindowInsets.systemGestures
     val visible = motion.visible
     val target = motion.target
+    val canvas = TrackColors.Background
+    val sheet = TrackColors.Card
+    val ink = TrackColors.Foreground
+    val sheetShape = remember { RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp) }
     val keyboard = LocalSoftwareKeyboardController.current
     val focus = LocalFocusManager.current
     var wasOpen by remember { mutableStateOf(false) }
-    LaunchedEffect(target) {
-        if (target == DrawerAnchor.Closed && wasOpen) {
+    var wasVisible by remember { mutableStateOf(false) }
+    LaunchedEffect(visible, target) {
+        // A partial pointer drag is already modal even before its target changes.
+        // Clear existing Home focus once on entry, not on the initial closed scene.
+        if (visible && !wasVisible) focus.clearFocus(force = true)
+        if ((target == DrawerAnchor.Closed && wasOpen) || (!visible && wasVisible)) {
             focus.clearFocus(force = true)
             keyboard?.hide()
         }
         wasOpen = target == DrawerAnchor.Open
+        wasVisible = visible
     }
     BoxWithConstraints(
-        Modifier.fillMaxSize().background(Color.Black).navigationBarsPadding().clipToBounds(),
+        Modifier.fillMaxSize().background(if (visible) sheet else canvas).navigationBarsPadding().clipToBounds(),
     ) {
         val geometry = remember(constraints.maxHeight, safeTop, density.density) {
             DrawerGeometry(constraints.maxHeight.toFloat(), safeTop.toFloat(), density.density)
         }
         Box(
-            Modifier.fillMaxSize()
+            Modifier.fillMaxSize().background(canvas)
                 .onGloballyPositioned { handles.viewport = it }
                 .drawerDrag(motion, geometry, handles, systemGestures, layoutDirection, enabled),
         ) {
@@ -127,23 +137,33 @@ internal fun DrawerScene(
                         .semantics { contentDescription = "Open app drawer" },
                     contentAlignment = Alignment.Center,
                 ) {
-                    Box(Modifier.width(40.dp).height(3.dp).background(Color.White, CircleShape))
+                    Box(Modifier.width(40.dp).height(3.dp).background(ink, CircleShape))
                 }
             }
-            if (visible && geometry.travelPx > 0f) {
+            if (visible) {
                 // The visible part of Home is display-only while the drawer is modal.
                 Box(Modifier.matchParentSize().pointerInput(Unit) {
                     awaitEachGesture { awaitFirstDown(requireUnconsumed = false) }
                 })
-                val sheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+            }
+            if (geometry.travelPx > 0f) {
+                // Keep the lazy viewport, text layout and its bounded icon loads
+                // warm while closed. Mounting the entire grid at touch slop puts
+                // that work on the first moving frame. Only this layer's offset
+                // reads progress; the offscreen sheet cannot receive input/focus.
+                val hiddenInput = if (visible) Modifier else Modifier
+                    .clearAndSetSemantics {}
+                    .focusProperties { onEnter = { cancelFocusChange() } }
+                    .focusGroup()
                 Box(
                     Modifier.fillMaxWidth().height(with(density) { geometry.travelPx.toDp() })
+                        .then(hiddenInput)
                         .graphicsLayer {
                             translationY = geometry.sheetTopPx(motion.progress)
                             shape = sheetShape
                             clip = true
                         }
-                        .background(Color.White),
+                        .background(sheet),
                 ) {
                     drawer { handles.close = it }
                 }

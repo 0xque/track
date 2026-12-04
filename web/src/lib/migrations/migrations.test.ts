@@ -9,6 +9,7 @@ import { makeTempDir } from "../testing/test-db";
 import { BACKUPS_TO_KEEP, pruneBackups } from "./backup";
 import { applyMigrations, MIGRATIONS, runMigrations, type Migration } from "./index";
 import { migration as baseline } from "./m001_baseline";
+import { migration as mobileAckIds } from "./m206_mobile_ack_ids";
 
 const dirs: string[] = [];
 after(() => {
@@ -140,6 +141,28 @@ describe("migration registry", () => {
       );
       assert.ok(!tableNames(db).includes("half_done"), "partial DDL was rolled back");
       assert.deepEqual(appliedVersions(db), [1]);
+    } finally {
+      db.close();
+    }
+  });
+
+  it("adds mobile acknowledgement IDs without replaying or guessing older committed operations", () => {
+    const db = new DatabaseSync(":memory:");
+    try {
+      db.exec(`CREATE TABLE api_ops (
+        op_id TEXT PRIMARY KEY,
+        at TEXT NOT NULL DEFAULT (datetime('now'))
+      )`);
+      db.prepare("INSERT INTO api_ops (op_id) VALUES (?)").run("legacy-committed-create");
+      assert.deepEqual(applyMigrations(db, [mobileAckIds]).applied, [206]);
+      assert.ok(columnNames(db, "api_ops").includes("resource_id"));
+      const old = db.prepare("SELECT resource_id FROM api_ops WHERE op_id = ?")
+        .get("legacy-committed-create");
+      assert.equal(old?.resource_id, null, "the canonical ID of a legacy operation cannot be inferred safely");
+      db.prepare("INSERT INTO api_ops (op_id, resource_id) VALUES (?, ?)").run("new-create", 77);
+      assert.deepEqual(applyMigrations(db, [mobileAckIds]).applied, []);
+      assert.equal(db.prepare("SELECT resource_id FROM api_ops WHERE op_id = ?").get("new-create")?.resource_id, 77);
+      assert.equal(db.prepare("SELECT COUNT(*) AS n FROM api_ops").get()?.n, 2);
     } finally {
       db.close();
     }

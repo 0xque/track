@@ -28,12 +28,12 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -60,7 +60,13 @@ internal fun Favorites(
     onHide: (AppEntry) -> Unit,
     onDrop: (original: List<String>, reordered: List<String>) -> Unit,
 ) {
-    if (entries.isEmpty()) return
+    if (entries.isEmpty()) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("FAVORITES", TrackType.Label, Modifier.semantics { heading() })
+            Text("Long-press an app in the drawer to pin it here.", TrackType.Small)
+        }
+        return
+    }
 
     val order = entries.map { it.packageName }
     val heights = remember { mutableStateMapOf<String, Int>() }
@@ -75,7 +81,7 @@ internal fun Favorites(
     fun slots() = order.map { FavoriteSlot(it, heights[it] ?: 0) }
 
     Column(Modifier.padding(top = 8.dp)) {
-        Text("FAVORITES", TrackType.Label.copy(color = Color.White), Modifier.padding(bottom = 4.dp))
+        Text("FAVORITES", TrackType.Label, Modifier.padding(bottom = 4.dp).semantics { heading() })
         entries.forEach { entry ->
             val pkg = entry.packageName
             key(pkg) {
@@ -97,13 +103,13 @@ internal fun Favorites(
                         label = "favorite position",
                     )
                 }
-                val ink = if (moving) Color.Black else Color.White
+                val ink = if (moving) TrackColors.PrimaryForeground else TrackColors.Foreground
                 Row(
                     Modifier.fillMaxWidth()
                         .onSizeChanged { heights[pkg] = it.height }
                         .zIndex(if (moving) 1f else 0f)
                         .graphicsLayer { translationY = if (moving) current?.draggedOffsetPx ?: 0f else animatedShift }
-                        .background(if (moving) Color.White else Color.Black, RoundedCornerShape(12.dp)),
+                        .background(if (moving) TrackColors.Primary else TrackColors.Background, RoundedCornerShape(12.dp)),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     val openMenu = { menuFor = pkg }

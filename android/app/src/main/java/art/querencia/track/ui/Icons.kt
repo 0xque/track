@@ -43,3 +43,12 @@ fun SearchIcon(color: Color, size: Dp = 18.dp) = Canvas(Modifier.size(size)) {
     drawCircle(color, w * 0.28f, Offset(w * 0.43f, w * 0.43f), style = Stroke(w * 0.1f))
     drawLine(color, Offset(w * 0.64f, w * 0.64f), Offset(w * 0.86f, w * 0.86f), w * 0.1f, StrokeCap.Round)
 }
+
+@Composable
+fun BackIcon(color: Color, size: Dp = 20.dp) = Canvas(Modifier.size(size)) {
+    val w = this.size.width
+    val stroke = w * 0.08f
+    drawLine(color, Offset(w * 0.18f, w * 0.5f), Offset(w * 0.82f, w * 0.5f), stroke, StrokeCap.Round)
+    drawLine(color, Offset(w * 0.18f, w * 0.5f), Offset(w * 0.48f, w * 0.2f), stroke, StrokeCap.Round)
+    drawLine(color, Offset(w * 0.18f, w * 0.5f), Offset(w * 0.48f, w * 0.8f), stroke, StrokeCap.Round)
+}

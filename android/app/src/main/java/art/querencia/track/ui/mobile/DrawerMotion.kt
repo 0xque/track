@@ -12,6 +12,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.structuralEqualityPolicy
 import androidx.compose.ui.MotionDurationScale
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -31,7 +32,11 @@ internal class DrawerMotion(private val scope: CoroutineScope) {
 
     private var drag by mutableStateOf<DrawerDrag?>(null)
     private var settle: Job? = null
-    val visible by derivedStateOf { target == DrawerAnchor.Open || drag != null || progress > 0f }
+    // Composition and input ownership change only at visibility boundaries;
+    // frame-by-frame progress is consumed by graphicsLayer in DrawerScene.
+    val visible by derivedStateOf(structuralEqualityPolicy()) {
+        target == DrawerAnchor.Open || drag != null || progress > 0f
+    }
     val reduceMotion: Boolean
         get() = scope.coroutineContext[MotionDurationScale]?.scaleFactor == 0f
 
