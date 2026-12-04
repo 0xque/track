@@ -270,3 +270,27 @@ private fun taskMeta(task: TaskItem): String {
     }
     return listOfNotNull(due, task.priority, if (task.unsynced) "On this phone" else null).joinToString(" · ")
 }
+
+/** Existing synced tasks and habits, placed in Plan without a second launcher surface. */
+@Composable
+internal fun LauncherPlanTasks(
+    today: TodayView?,
+    syncState: SyncState,
+    onToggleTask: (TaskItem) -> Unit,
+    onAddTask: (String) -> Unit,
+    onToggleHabit: (HabitItem) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        MobileSectionHeading("Tasks", if (today == null) "Loading your tasks." else
+            prioritySummary(today.openTasks, today.dueToday, today.overdueTasks))
+        if (today != null) {
+            today.topTasks.forEach { item -> key(item.id) { TaskRow(item, onToggleTask); Divider() } }
+            morePriorities(today.openTasks, today.topTasks.size)?.let { Text(it, TrackType.Small) }
+            AddTaskField(onAddTask)
+            if (today.nextExam != null || today.habits.isNotEmpty() || today.studyChapter != null) {
+                LocalDetails(today, onToggleHabit)
+            }
+            SyncLine(today, syncState)
+        }
+    }
+}
