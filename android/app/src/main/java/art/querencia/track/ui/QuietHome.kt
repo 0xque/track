@@ -44,44 +44,44 @@ internal fun QuietHome(
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).heightIn(min = viewport)
             .padding(top = top, bottom = 16.dp), verticalArrangement = Arrangement.SpaceBetween) {
             Column {
-            Text(time, TrackType.Number.copy(fontSize = clockSize, lineHeight = clockSize * 1.14f,
-                fontWeight = FontWeight.Normal, letterSpacing = (-2).sp),
-                Modifier.semantics { contentDescription = "Time $time" }, maxLines = 1)
-            Text(now.format(DateTimeFormatter.ofPattern(pattern, locale)), TrackType.Body.copy(
-                fontSize = 17.sp, color = TrackColors.MutedForeground))
-            Spacer(Modifier.height(36.dp))
+                Text(time, TrackType.Number.copy(fontSize = clockSize, lineHeight = clockSize * 1.14f,
+                    fontWeight = FontWeight.Normal, letterSpacing = (-2).sp),
+                    Modifier.semantics { contentDescription = "Time $time" }, maxLines = 1)
+                Text(now.format(DateTimeFormatter.ofPattern(pattern, locale)), TrackType.Body.copy(
+                    fontSize = 17.sp, color = TrackColors.MutedForeground))
+                Spacer(Modifier.height(36.dp))
             }
             Column {
-            Row(Modifier.fillMaxWidth().heightIn(min = 58.dp)
-                .clickable(role = Role.Button, onClickLabel = "Open Study", onClick = onStudy),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                val ink = TrackColors.Foreground
-                Canvas(Modifier.size(28.dp)) {
-                    val w = size.width
-                    val h = size.height
-                    val book = Path().apply {
-                        moveTo(w * .5f, h * .24f)
-                        quadraticBezierTo(w * .28f, h * .10f, w * .06f, h * .19f)
-                        lineTo(w * .06f, h * .82f)
-                        quadraticBezierTo(w * .28f, h * .74f, w * .5f, h * .88f)
-                        quadraticBezierTo(w * .72f, h * .74f, w * .94f, h * .82f)
-                        lineTo(w * .94f, h * .19f)
-                        quadraticBezierTo(w * .72f, h * .10f, w * .5f, h * .24f)
-                        lineTo(w * .5f, h * .88f)
+                Row(Modifier.fillMaxWidth().heightIn(min = 58.dp)
+                    .clickable(role = Role.Button, onClickLabel = "Open Study", onClick = onStudy),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    val ink = TrackColors.Foreground
+                    Canvas(Modifier.size(28.dp)) {
+                        val w = size.width
+                        val h = size.height
+                        val book = Path().apply {
+                            moveTo(w * .5f, h * .24f)
+                            quadraticBezierTo(w * .28f, h * .10f, w * .06f, h * .19f)
+                            lineTo(w * .06f, h * .82f)
+                            quadraticBezierTo(w * .28f, h * .74f, w * .5f, h * .88f)
+                            quadraticBezierTo(w * .72f, h * .74f, w * .94f, h * .82f)
+                            lineTo(w * .94f, h * .19f)
+                            quadraticBezierTo(w * .72f, h * .10f, w * .5f, h * .24f)
+                            lineTo(w * .5f, h * .88f)
+                        }
+                        drawPath(book, ink, style = Stroke(1.8.dp.toPx()))
                     }
-                    drawPath(book, ink, style = Stroke(1.8.dp.toPx()))
+                    Text(run?.title ?: last?.title ?: title ?: "Study", TrackType.Body.copy(fontSize = 18.sp),
+                        Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    if (run != null) Remaining(run, boot)
+                    else Text(when {
+                        last?.completed == true -> "Completed"
+                        last != null -> "Ended"
+                        title == null -> "No plan"
+                        else -> "Up next"
+                    }, TrackType.Small)
                 }
-                Text(run?.title ?: last?.title ?: title ?: "Study", TrackType.Body.copy(fontSize = 18.sp),
-                    Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
-                if (run != null) Remaining(run, boot)
-                else Text(when {
-                    last?.completed == true -> "Completed"
-                    last != null -> "Ended"
-                    title == null -> "No plan"
-                    else -> "Up next"
-                }, TrackType.Small)
-            }
-            favorites()
+                favorites()
             }
         }
     }

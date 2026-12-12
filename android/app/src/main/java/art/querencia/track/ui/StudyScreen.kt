@@ -35,12 +35,10 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.style.TextAlign
@@ -49,7 +47,6 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import art.querencia.track.TrackApp
 import art.querencia.track.data.AppEntry
@@ -71,7 +68,6 @@ import kotlinx.coroutines.launch
 import art.querencia.track.data.SyncState
 
 private val entryFormat = DateTimeFormatter.ofPattern("uuuu-MM-dd HH:mm").withResolverStyle(java.time.format.ResolverStyle.STRICT)
-private val dateFormat = DateTimeFormatter.ofPattern("EEEE, d MMM")
 private val appointmentFormat = DateTimeFormatter.ofPattern("EEE, d MMM · h:mm a")
 private val hairline = Color.White.copy(alpha = .12f)
 
@@ -214,162 +210,162 @@ internal fun StudyScreen(
                 history.firstOrNull()?.takeIf { report == "Study session complete" || report == "Session ended" },
                 { tab = "Today" }, favorites)
         } else key(tab) {
-        Row(Modifier.fillMaxWidth().padding(start = 26.dp, end = 26.dp, top = 10.dp)
-            .studySurface(wantsGlass, scene.width.toFloat(), scene.height.toFloat(), testing, refract || !testing)
-            .padding(4.dp).selectableGroup(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            listOf("Today", "Plan", "Apps").forEach { label ->
-                val selected = tab == label
-                Box(Modifier.weight(1f).heightIn(min = 48.dp)
-                    .background(if (selected) TrackColors.Foreground.copy(alpha = .13f) else Color.Transparent, RoundedCornerShape(25.dp))
-                    .selectable(selected, role = Role.Tab) { tab = label },
-                    contentAlignment = Alignment.Center) {
-                    Text(label, TrackType.BodyMedium)
-                }
-            }
-        }
-        LazyColumn(
-            modifier = Modifier.fillMaxWidth().weight(1f).imePadding(),
-            contentPadding = PaddingValues(horizontal = 24.dp, vertical = 18.dp),
-            verticalArrangement = Arrangement.spacedBy(18.dp),
-        ) {
-            if (tab == "Today" && testing) item {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Box(Modifier.fillMaxWidth(), contentAlignment = if (lensOnRight) Alignment.CenterEnd else Alignment.CenterStart) {
-                        Box(Modifier.fillMaxWidth(.76f).height(77.dp)
-                            .studySurface(true, scene.width.toFloat(), scene.height.toFloat(), true, refract),
-                            contentAlignment = Alignment.Center) {
-                            Text("Refraction test", TrackType.BodyMedium)
-                        }
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        MobileCommand(if (lensOnRight) "Move left" else "Move right", { lensOnRight = !lensOnRight })
-                        MobileCommand(if (refract) "Refraction on" else "Refraction off", { refract = !refract })
+            Row(Modifier.fillMaxWidth().padding(start = 26.dp, end = 26.dp, top = 10.dp)
+                .studySurface(wantsGlass, scene.width.toFloat(), scene.height.toFloat(), testing, refract || !testing)
+                .padding(4.dp).selectableGroup(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                listOf("Today", "Plan", "Apps").forEach { label ->
+                    val selected = tab == label
+                    Box(Modifier.weight(1f).heightIn(min = 48.dp)
+                        .background(if (selected) TrackColors.Foreground.copy(alpha = .13f) else Color.Transparent, RoundedCornerShape(25.dp))
+                        .selectable(selected, role = Role.Tab) { tab = label },
+                        contentAlignment = Alignment.Center) {
+                        Text(label, TrackType.BodyMedium)
                     }
                 }
             }
-            if (tab == "Today") item {
-                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    val session = running
-                    if (session != null) {
-                        Text(session.title, TrackType.Title)
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("Session timer · remaining", TrackType.Body, Modifier.weight(1f))
-                            Remaining(session, boot)
+            LazyColumn(
+                modifier = Modifier.fillMaxWidth().weight(1f).imePadding(),
+                contentPadding = PaddingValues(horizontal = 24.dp, vertical = 18.dp),
+                verticalArrangement = Arrangement.spacedBy(18.dp),
+            ) {
+                if (tab == "Today" && testing) item {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Box(Modifier.fillMaxWidth(), contentAlignment = if (lensOnRight) Alignment.CenterEnd else Alignment.CenterStart) {
+                            Box(Modifier.fillMaxWidth(.76f).height(77.dp)
+                                .studySurface(true, scene.width.toFloat(), scene.height.toFloat(), true, refract),
+                                contentAlignment = Alignment.Center) {
+                                Text("Refraction test", TrackType.BodyMedium)
+                            }
                         }
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            MobileCommand(if (session.pausedMs == null) "Pause" else "Resume", {
-                                persist(session.togglePause(SystemClock.elapsedRealtime(), boot))
-                            }, enabled = ready && !saving, primary = true)
-                            MobileCommand("End session", { persist(null, finish = true) }, enabled = ready && !saving)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            MobileCommand(if (lensOnRight) "Move left" else "Move right", { lensOnRight = !lensOnRight })
+                            MobileCommand(if (refract) "Refraction on" else "Refraction off", { refract = !refract })
                         }
-                        running?.link?.let { link -> MobileCommand("Open lesson", { openLesson(link) }) }
-                    } else {
-                        Text(next?.title ?: "Ready when you are", TrackType.Title)
-                        Text(next?.startAt(planNow)?.format(appointmentFormat) ?: "Start a timer or add something to study.", TrackType.Small)
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            MobileCommand("Start $duration min", { start() }, enabled = ready && !saving, primary = true)
-                            MobileCommand(if (duration == 25) "Switch to 50" else "Switch to 25", {
-                                duration = if (duration == 25) 50 else 25
-                                store.minutes = duration
+                    }
+                }
+                if (tab == "Today") item {
+                    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                        val session = running
+                        if (session != null) {
+                            Text(session.title, TrackType.Title)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("Session timer · remaining", TrackType.Body, Modifier.weight(1f))
+                                Remaining(session, boot)
+                            }
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                MobileCommand(if (session.pausedMs == null) "Pause" else "Resume", {
+                                    persist(session.togglePause(SystemClock.elapsedRealtime(), boot))
+                                }, enabled = ready && !saving, primary = true)
+                                MobileCommand("End session", { persist(null, finish = true) }, enabled = ready && !saving)
+                            }
+                            running?.link?.let { link -> MobileCommand("Open lesson", { openLesson(link) }) }
+                        } else {
+                            Text(next?.title ?: "Ready when you are", TrackType.Title)
+                            Text(next?.startAt(planNow)?.format(appointmentFormat) ?: "Start a timer or add something to study.", TrackType.Small)
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                MobileCommand("Start $duration min", { start() }, enabled = ready && !saving, primary = true)
+                                MobileCommand(if (duration == 25) "Switch to 50" else "Switch to 25", {
+                                    duration = if (duration == 25) 50 else 25
+                                    store.minutes = duration
+                                })
+                            }
+                        }
+                    }
+                }
+                report?.let { message -> item { Text(message, TrackType.Small) } }
+                if (tab == "Today") {
+                    item { StudyActivity(current.toLocalDate()) }
+                    item {
+                        Text("Recent sessions", TrackType.BodyMedium, Modifier.semantics { heading() })
+                        if (ready && history.isEmpty()) Text("No sessions recorded on this phone.", TrackType.Small)
+                    }
+                    items(if (expanded) history else history.take(3)) { record ->
+                        val date = java.time.Instant.ofEpochMilli(record.ended).atZone(current.zone)
+                        val seconds = record.elapsed / 1000
+                        Column {
+                            Text(record.title, TrackType.Body)
+                            val state = if (record.completed) "Completed" else "Ended"
+                            Text("${date.format(appointmentFormat)} · $state · ${seconds / 60}m ${seconds % 60}s", TrackType.Small)
+                        }
+                    }
+                    if (history.size > 3) item {
+                        MobileCommand(if (expanded) "Show less" else "View history", { expanded = !expanded })
+                    }
+                    next?.let { planned -> item {
+                        Text("Plan · ${planned.minutes} min", TrackType.BodyMedium)
+                        Text("${planned.title} · ${planned.start.format(appointmentFormat)} IST", TrackType.Small)
+                    } }
+                    item {
+                        Text(when (syncState) {
+                            SyncState.Local -> "Saved on this phone · pairing is optional"
+                            is SyncState.Failed -> "Offline · timers and plans stay on this phone"
+                            else -> "Timer history stays on this phone"
+                        }, TrackType.Small)
+                    }
+                }
+                if (tab == "Apps") {
+                    item {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text("Pinned apps", TrackType.Title, Modifier.weight(1f).semantics { heading() })
+                            MobileCommand("Choose apps", { search = ""; chooseApps = true })
+                        }
+                    }
+                    item { MobileCommand("All apps", onOpenApps) }
+                    val chosen = pins.mapNotNull { pkg -> apps.firstOrNull { it.packageName == pkg } }
+                    if (chosen.isEmpty()) item { Text("Choose up to ten apps to keep here.", TrackType.Small) }
+                    items(chosen.chunked(4)) { group ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            group.forEach { entry ->
+                                StudyAppTile(app, entry, Modifier.weight(1f)) { onLaunchApp(entry) }
+                            }
+                            repeat(4 - group.size) { Spacer(Modifier.weight(1f)) }
+                        }
+                    }
+                }
+                if (tab == "Plan") {
+                    item {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text("Schedule", TrackType.Title, Modifier.weight(1f).semantics { heading() })
+                            MobileCommand("Add session", { edit = "" }, enabled = sessions.size < 500)
+                        }
+                        Text("All times in India Standard Time.", TrackType.Small, Modifier.padding(vertical = 8.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            MobileCommand("Import plan", { importing = true }, enabled = sessions.size < 500)
+                            MobileCommand(if (reminders) "Reminders on" else "Reminders off", {
+                                reminders = !reminders
+                                store.reminders = reminders
                             })
                         }
+                        Text("Reminders appear here while Study is open.", TrackType.Small, Modifier.padding(top = 8.dp))
+                        if (sessions.isEmpty()) Text("Nothing scheduled yet.", TrackType.Small, Modifier.padding(top = 8.dp))
                     }
-                }
-            }
-            report?.let { message -> item { Text(message, TrackType.Small) } }
-            if (tab == "Today") {
-                item { StudyActivity(current.toLocalDate()) }
-                item {
-                    Text("Recent sessions", TrackType.BodyMedium, Modifier.semantics { heading() })
-                    if (ready && history.isEmpty()) Text("No sessions recorded on this phone.", TrackType.Small)
-                }
-                items(if (expanded) history else history.take(3)) { record ->
-                    val date = java.time.Instant.ofEpochMilli(record.ended).atZone(current.zone)
-                    val seconds = record.elapsed / 1000
-                    Column {
-                        Text(record.title, TrackType.Body)
-                        val state = if (record.completed) "Completed" else "Ended"
-                        Text("${date.format(appointmentFormat)} · $state · ${seconds / 60}m ${seconds % 60}s", TrackType.Small)
+                    items(sessions.sortedBy { it.start }, key = { it.id }) { session ->
+                        Row(Modifier.fillMaxWidth().border(1.dp, hairline, RoundedCornerShape(16.dp))
+                            .clickable(role = Role.Button) { edit = session.id }.padding(13.dp),
+                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Text(session.title, TrackType.BodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                Text("${session.start.format(appointmentFormat)} · ${session.minutes} min", TrackType.Small)
+                            }
+                            Text("Edit", TrackType.Small)
+                        }
                     }
+                    item { planTasks() }
                 }
-                if (history.size > 3) item {
-                    MobileCommand(if (expanded) "Show less" else "View history", { expanded = !expanded })
-                }
-                next?.let { planned -> item {
-                    Text("Plan · ${planned.minutes} min", TrackType.BodyMedium)
-                    Text("${planned.title} · ${planned.start.format(appointmentFormat)} IST", TrackType.Small)
-                } }
-                item {
-                    Text(when (syncState) {
-                        SyncState.Local -> "Saved on this phone · pairing is optional"
-                        is SyncState.Failed -> "Offline · timers and plans stay on this phone"
-                        else -> "Timer history stays on this phone"
-                    }, TrackType.Small)
-                }
-            }
-            if (tab == "Apps") {
-            item {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Pinned apps", TrackType.Title, Modifier.weight(1f).semantics { heading() })
-                    MobileCommand("Choose apps", { search = ""; chooseApps = true })
-                }
-            }
-            if (tab == "Apps") item { MobileCommand("All apps", onOpenApps) }
-            val chosen = pins.mapNotNull { pkg -> apps.firstOrNull { it.packageName == pkg } }
-            if (chosen.isEmpty()) item { Text("Choose up to ten apps to keep here.", TrackType.Small) }
-            items(chosen.chunked(4)) { group ->
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    group.forEach { entry ->
-                        StudyAppTile(app, entry, Modifier.weight(1f)) { onLaunchApp(entry) }
-                    }
-                    repeat(4 - group.size) { Spacer(Modifier.weight(1f)) }
-                }
-            }
-            }
-            if (tab == "Plan") {
-            item {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Schedule", TrackType.Title, Modifier.weight(1f).semantics { heading() })
-                    MobileCommand("Add session", { edit = "" }, enabled = sessions.size < 500)
-                }
-                Text("All times in India Standard Time.", TrackType.Small, Modifier.padding(vertical = 8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    MobileCommand("Import plan", { importing = true }, enabled = sessions.size < 500)
-                    MobileCommand(if (reminders) "Reminders on" else "Reminders off", {
-                        reminders = !reminders
-                        store.reminders = reminders
+                if (optical && tab == "Today") item {
+                    MobileCommand(if (test) "Done testing" else "Test the glass", {
+                        test = !test
+                        refract = true
                     })
                 }
-                Text("Reminders appear here while Study is open.", TrackType.Small, Modifier.padding(top = 8.dp))
-                if (sessions.isEmpty()) Text("Nothing scheduled yet.", TrackType.Small, Modifier.padding(top = 8.dp))
-            }
-            items(sessions.sortedBy { it.start }, key = { it.id }) { session ->
-                Row(Modifier.fillMaxWidth().border(1.dp, hairline, RoundedCornerShape(16.dp))
-                    .clickable(role = Role.Button) { edit = session.id }.padding(13.dp),
-                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Text(session.title, TrackType.BodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        Text("${session.start.format(appointmentFormat)} · ${session.minutes} min", TrackType.Small)
-                    }
-                    Text("Edit", TrackType.Small)
+                item {
+                    MobileCommand("Settings", onSettings)
+                    if (optical) MobileCommand(if (glass) "Glass on" else "Glass off", {
+                        glass = !glass
+                        store.glass = glass
+                    })
                 }
             }
-            item { planTasks() }
-            }
-            if (optical && tab == "Today") item {
-                MobileCommand(if (test) "Done testing" else "Test the glass", {
-                    test = !test
-                    refract = true
-                })
-            }
-        item {
-            MobileCommand("Settings", onSettings)
-            if (optical) MobileCommand(if (glass) "Glass on" else "Glass off", {
-                glass = !glass
-                store.glass = glass
-            })
-        }
-        }
         }
     }
     if (importing) ImportStudyPlan({ importing = false }) { raw ->

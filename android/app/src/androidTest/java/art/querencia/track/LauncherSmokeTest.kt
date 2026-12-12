@@ -179,8 +179,8 @@ class LauncherSmokeTest {
         SystemClock.sleep(800)
         capture("favorites")
         compose.onNodeWithText("Reading").performClick()
-        compose.onNodeWithText("Start 25 min").performClick()
-        compose.waitUntil(5000) { compose.onAllNodesWithText("Pause").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithContentDescription("Start 25 min").performClick()
+        compose.waitUntil(5000) { compose.onAllNodes(hasContentDescription("Pause")).fetchSemanticsNodes().isNotEmpty() }
         capture("study-detail")
         back()
         compose.onNode(hasContentDescription("Time ", substring = true)).assertIsDisplayed()
@@ -227,12 +227,14 @@ class LauncherSmokeTest {
         SystemClock.sleep(450)
         back()
         compose.onNodeWithText("Reading").performClick()
-        compose.onNodeWithText("Pause").performClick()
-        compose.waitUntil(5000) { compose.onAllNodesWithText("Resume").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithContentDescription("Pause").performClick()
+        compose.waitUntil(5000) { compose.onAllNodes(hasContentDescription("Resume")).fetchSemanticsNodes().isNotEmpty() }
         scenario!!.recreate()
-        compose.onNodeWithText("Resume").performClick()
-        compose.waitUntil(5000) { compose.onAllNodesWithText("Pause").fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithText("End session").performClick()
+        compose.waitUntil(5000) { compose.onAllNodes(hasContentDescription("Resume")).fetchSemanticsNodes().isNotEmpty() }
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Resume").performClick()
+        compose.waitUntil(5000) { compose.onAllNodes(hasContentDescription("Pause")).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithContentDescription("End session").performClick()
         compose.waitUntil(5000) { prefs.contains("history") && !prefs.contains("run") }
         android.os.ParcelFileDescriptor.AutoCloseInputStream(recording).use { it.readBytes() }
     }

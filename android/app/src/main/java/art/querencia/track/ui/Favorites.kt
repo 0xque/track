@@ -135,7 +135,7 @@ internal fun Favorites(
                         horizontalArrangement = Arrangement.spacedBy(if (compact) 16.dp else 20.dp),
                     ) {
                         Box {
-                            AppIcon(repo, pkg, if (compact) 28.dp else 32.dp, mono, entry.label, ink)
+                            AppIcon(repo, pkg, if (compact) 28.dp else 32.dp, mono, entry.label, ink, native = compact)
                             if (enabled && menuFor == pkg) {
                                 ShortcutPopup(
                                     title = entry.label,

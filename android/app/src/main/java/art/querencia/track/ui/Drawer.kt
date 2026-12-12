@@ -9,6 +9,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -55,7 +57,6 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.input.pointer.pointerInput
@@ -88,7 +89,24 @@ fun AppIcon(
     mono: Boolean = false,
     label: String = "",
     ink: Color = TrackColors.Foreground,
+    native: Boolean = false,
 ) {
+    if (native) {
+        val generation = repo.iconGeneration
+        key(repo, packageName, mono, generation) {
+            val icon by produceState(repo.cachedIcon(packageName, mono)?.bitmap to mono) {
+                val themed = if (mono) repo.monoIcon(packageName) else null
+                value = if (themed != null) themed to true else repo.icon(packageName) to false
+            }
+            Box(Modifier.size(size).clearAndSetSemantics {}) {
+                icon.first?.let {
+                    Image(it, contentDescription = null, modifier = Modifier.size(size),
+                        colorFilter = if (icon.second) androidx.compose.ui.graphics.ColorFilter.tint(ink) else null)
+                }
+            }
+        }
+        return
+    }
     val glyph = if (mono) launcherGlyphFor(packageName) else null
     if (glyph != null) {
         // A visible keyline needs no PackageManager call, coroutine or bitmap.
@@ -275,7 +293,7 @@ internal fun AppDrawer(
                     horizontalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
                     Box {
-                        AppIcon(repo, app.packageName, 28.dp, mono = mono, label = app.label, ink = ink)
+                        AppIcon(repo, app.packageName, 28.dp, mono = mono, label = app.label, ink = ink, native = true)
                         if (active && menuFor == app) {
                             ShortcutPopup(
                                 title = app.label,
@@ -295,51 +313,51 @@ internal fun AppDrawer(
             }
         }
         val showRail = active && !searching && query.isEmpty() && tasks.isEmpty() && index.sections.size > 1
-        androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
-        val tail = (maxHeight - 108.dp).coerceAtLeast(0.dp)
-        LazyColumn(
-            state = list,
-            contentPadding = PaddingValues(start = 24.dp, end = if (showRail) 72.dp else 24.dp, bottom = 16.dp),
-            modifier = Modifier.fillMaxSize(),
-            userScrollEnabled = active,
-        ) {
-            if (query.isEmpty() && tasks.isEmpty()) {
-                index.sections.forEachIndexed { i, section ->
-                    item(key = "section:${section.label}") {
-                        Text(section.label, TrackType.Small, Modifier.padding(vertical = 10.dp).semantics { heading() })
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val tail = (maxHeight - 108.dp).coerceAtLeast(0.dp)
+            LazyColumn(
+                state = list,
+                contentPadding = PaddingValues(start = 24.dp, end = if (showRail) 72.dp else 24.dp, bottom = 16.dp),
+                modifier = Modifier.fillMaxSize(),
+                userScrollEnabled = active,
+            ) {
+                if (query.isEmpty() && tasks.isEmpty()) {
+                    index.sections.forEachIndexed { i, section ->
+                        item(key = "section:${section.label}") {
+                            Text(section.label, TrackType.Small, Modifier.padding(vertical = 10.dp).semantics { heading() })
+                        }
+                        val end = index.sections.getOrNull(i + 1)?.first ?: matches.size
+                        appRows(matches.subList(section.first, end))
                     }
-                    val end = index.sections.getOrNull(i + 1)?.first ?: matches.size
-                    appRows(matches.subList(section.first, end))
+                    if (matches.isNotEmpty()) item { Spacer(Modifier.height(tail)) }
                 }
-                if (matches.isNotEmpty()) item { androidx.compose.foundation.layout.Spacer(Modifier.height(tail)) }
-            }
-            if (tasks.isNotEmpty()) {
-                item(key = "task-results", contentType = "task-results") {
-                    Column(Modifier.padding(horizontal = 8.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text("TASKS", TrackType.Label, Modifier.semantics { heading() })
-                        tasks.forEach { task ->
-                            Row(
-                                Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                                    .clickable(enabled = active, role = Role.Button) { onOpenTask(task) }
-                                    .padding(vertical = 8.dp),
-                            ) { Text(task.title, TrackType.BodyMedium) }
+                if (tasks.isNotEmpty()) {
+                    item(key = "task-results", contentType = "task-results") {
+                        Column(Modifier.padding(horizontal = 8.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text("TASKS", TrackType.Label, Modifier.semantics { heading() })
+                            tasks.forEach { task ->
+                                Row(
+                                    Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                                        .clickable(enabled = active, role = Role.Button) { onOpenTask(task) }
+                                        .padding(vertical = 8.dp),
+                                ) { Text(task.title, TrackType.BodyMedium) }
+                            }
+                        }
+                    }
+                }
+                if (query.isNotEmpty() || tasks.isNotEmpty()) appRows(matches)
+                if (matches.isEmpty() && tasks.isEmpty()) {
+                    item(key = "no-results", contentType = "no-results") {
+                        Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("No matches", TrackType.Title.copy(textAlign = TextAlign.Center))
+                            Text("Try a different app or task name.", TrackType.Small.copy(textAlign = TextAlign.Center))
                         }
                     }
                 }
             }
-            if (query.isNotEmpty() || tasks.isNotEmpty()) appRows(matches)
-            if (matches.isEmpty() && tasks.isEmpty()) {
-                item(key = "no-results", contentType = "no-results") {
-                    Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("No matches", TrackType.Title.copy(textAlign = TextAlign.Center))
-                        Text("Try a different app or task name.", TrackType.Small.copy(textAlign = TextAlign.Center))
-                    }
-                }
-            }
-        }
-        if (showRail) AlphabetRail(index.sections.mapIndexed { i, section -> section.copy(first = section.first + i) },
-            list, Modifier.align(AbsoluteAlignment.CenterRight)
-                .windowInsetsPadding(WindowInsets.systemGestures.only(WindowInsetsSides.Right)))
+            if (showRail) AlphabetRail(index.sections.mapIndexed { i, section -> section.copy(first = section.first + i) },
+                list, Modifier.align(AbsoluteAlignment.CenterRight)
+                    .windowInsetsPadding(WindowInsets.systemGestures.only(WindowInsetsSides.Right)))
         }
     }
 }
