@@ -268,6 +268,18 @@ private fun TrackContent(
                     app = app,
                     apps = visible.distinctBy { it.packageName },
                     pins = dock,
+                    favorites = {
+                        val entries = dock.mapNotNull { pkg -> visible.firstOrNull { it.packageName == pkg } }
+                        art.querencia.track.ui.Favorites(
+                            entries, app.apps, mono, !drawerMotion.visible, focusGuard.packages,
+                            ::launch, ::toggleProtection, ::toggleDock, ::hideApp,
+                            onDrop = { original, reordered ->
+                                val moved = reordered.iterator()
+                                if (!saveDock(dock.map { if (it in original) moved.next() else it }))
+                                    pinProblem = "Couldn't reorder favorites."
+                            }, compact = true,
+                        )
+                    },
                     onSavePins = ::saveDock,
                     onLaunchApp = ::launch,
                     onOpenApps = { drawerMotion.settleAt(DrawerAnchor.Open) },

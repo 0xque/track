@@ -59,6 +59,7 @@ internal fun Favorites(
     onToggleDock: (AppEntry) -> Unit,
     onHide: (AppEntry) -> Unit,
     onDrop: (original: List<String>, reordered: List<String>) -> Unit,
+    compact: Boolean = false,
 ) {
     if (entries.isEmpty()) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -80,8 +81,8 @@ internal fun Favorites(
     }
     fun slots() = order.map { FavoriteSlot(it, heights[it] ?: 0) }
 
-    Column(Modifier.padding(top = 8.dp)) {
-        Text("FAVORITES", TrackType.Label, Modifier.padding(bottom = 4.dp).semantics { heading() })
+    Column(Modifier.padding(top = if (compact) 0.dp else 8.dp)) {
+        if (!compact) Text("FAVORITES", TrackType.Label, Modifier.padding(bottom = 4.dp).semantics { heading() })
         entries.forEach { entry ->
             val pkg = entry.packageName
             key(pkg) {
@@ -109,7 +110,7 @@ internal fun Favorites(
                         .onSizeChanged { heights[pkg] = it.height }
                         .zIndex(if (moving) 1f else 0f)
                         .graphicsLayer { translationY = if (moving) current?.draggedOffsetPx ?: 0f else animatedShift }
-                        .background(if (moving) TrackColors.Primary else TrackColors.Background, RoundedCornerShape(12.dp)),
+                        .background(if (moving) TrackColors.Primary else if (compact) androidx.compose.ui.graphics.Color.Transparent else TrackColors.Background, RoundedCornerShape(12.dp)),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     val openMenu = { menuFor = pkg }
@@ -128,13 +129,13 @@ internal fun Favorites(
                         Modifier
                     }
                     Row(
-                        Modifier.weight(1f).heightIn(min = 48.dp).then(input)
+                        Modifier.weight(1f).heightIn(min = if (compact) 58.dp else 48.dp).then(input)
                             .padding(vertical = 11.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(20.dp),
+                        horizontalArrangement = Arrangement.spacedBy(if (compact) 16.dp else 20.dp),
                     ) {
                         Box {
-                            AppIcon(repo, pkg, 32.dp, mono, entry.label, ink)
+                            AppIcon(repo, pkg, if (compact) 28.dp else 32.dp, mono, entry.label, ink)
                             if (enabled && menuFor == pkg) {
                                 ShortcutPopup(
                                     title = entry.label,
@@ -149,9 +150,9 @@ internal fun Favorites(
                                 )
                             }
                         }
-                        Text(entry.label, TrackType.Title.copy(fontSize = 20.sp, color = ink))
+                        Text(entry.label, if (compact) TrackType.Body.copy(fontSize = 18.sp) else TrackType.Title.copy(fontSize = 20.sp, color = ink))
                     }
-                    if (canReorder) {
+                    if (canReorder && !compact) {
                         val handle = if (!enabled) Modifier else Modifier.pointerInput(order, pkg) {
                             var ownedDrag: FavoriteDrag? = null
                             var originalSlots = emptyList<FavoriteSlot>()

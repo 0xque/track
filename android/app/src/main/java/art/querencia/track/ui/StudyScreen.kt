@@ -82,6 +82,7 @@ internal fun StudyScreen(
     onSettings: () -> Unit,
     homePresses: Int,
     drawerVisible: Boolean,
+    favorites: @Composable () -> Unit,
     planTasks: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
@@ -100,7 +101,7 @@ internal fun StudyScreen(
     var edit by rememberSaveable { mutableStateOf<String?>(null) }
     var chooseApps by rememberSaveable { mutableStateOf(false) }
     var report by remember { mutableStateOf<String?>(null) }
-    var tab by rememberSaveable { mutableStateOf("Today") }
+    var tab by rememberSaveable { mutableStateOf("Home") }
     var importing by rememberSaveable { mutableStateOf(false) }
     var search by rememberSaveable { mutableStateOf("") }
     var scene by remember { mutableStateOf(IntSize.Zero) }
@@ -113,10 +114,10 @@ internal fun StudyScreen(
     val optical = Build.VERSION.SDK_INT >= 33 && dark && !highContrast
     val owner = LocalLifecycleOwner.current
     LaunchedEffect(homePresses) {
-        if (homePresses > 0) { tab = "Today"; chooseApps = false; edit = null; importing = false; test = false }
+        if (homePresses > 0) { tab = "Home"; chooseApps = false; edit = null; importing = false; test = false }
     }
-    BackHandler(enabled = !drawerVisible && (tab != "Today" || test)) {
-        if (test) test = false else tab = "Today"
+    BackHandler(enabled = !drawerVisible && (tab != "Home" || test)) {
+        if (test) test = false else tab = "Home"
     }
     LaunchedEffect(owner) {
         owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -168,42 +169,33 @@ internal fun StudyScreen(
         if (store.saveRun(null)) { running = null; report = null }
         else report = "Couldn't stop the saved timer."
     }
-    val format = if (DateFormat.is24HourFormat(context)) "HH:mm" else "h:mm"
-    val scale = LocalDensity.current.fontScale
-    val clockSize = minOf(78f, 90f / scale).sp
     val wantsGlass = optical && (glass || test)
     val testing = test && optical
     val wallpaper = if (dark) Modifier.studyWallpaper(testing) else Modifier.background(TrackColors.Background)
     Column(Modifier.fillMaxSize().onSizeChanged { scene = it }.then(wallpaper)
         .windowInsetsPadding(WindowInsets.safeDrawing).padding(bottom = 48.dp)) {
+        if (tab == "Home") {
+            QuietHome(current, DateFormat.is24HourFormat(context), next?.title, running, boot,
+                { tab = "Today" }, favorites)
+        } else key(tab) {
+        Row(Modifier.fillMaxWidth().padding(start = 26.dp, end = 26.dp, top = 10.dp)
+            .studySurface(wantsGlass, scene.width.toFloat(), scene.height.toFloat(), testing, refract || !testing)
+            .padding(4.dp).selectableGroup(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            listOf("Today", "Plan", "Apps").forEach { label ->
+                val selected = tab == label
+                Box(Modifier.weight(1f).heightIn(min = 48.dp)
+                    .background(if (selected) Color.White.copy(alpha = .13f) else Color.Transparent, RoundedCornerShape(25.dp))
+                    .selectable(selected, role = Role.Tab) { tab = label },
+                    contentAlignment = Alignment.Center) {
+                    Text(label, TrackType.BodyMedium)
+                }
+            }
+        }
         LazyColumn(
             modifier = Modifier.fillMaxWidth().weight(1f).imePadding(),
-            contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = 18.dp, bottom = 24.dp),
+            contentPadding = PaddingValues(horizontal = 24.dp, vertical = 18.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp),
         ) {
-            item {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("Track", TrackType.BodyMedium, Modifier.weight(1f).semantics { heading() })
-                    MobileCommand("Settings", onSettings)
-                    if (optical) {
-                        MobileCommand(if (glass) "Glass on" else "Glass off", {
-                            glass = !glass
-                            store.glass = glass
-                        }, accessibilityLabel = if (glass) "Turn Liquid Glass off" else "Turn Liquid Glass on")
-                    }
-                }
-            }
-            if (tab == "Today" && active == 0L) item {
-                Column(Modifier.fillMaxWidth().padding(vertical = 15.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(current.format(dateFormat), TrackType.BodyMedium)
-                    Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(current.format(DateTimeFormatter.ofPattern(format)),
-                            TrackType.Number.copy(fontSize = clockSize, lineHeight = clockSize * 1.12f,
-                                letterSpacing = (-3).sp, fontWeight = FontWeight.Light), maxLines = 1)
-                        if (format == "h:mm") Text(current.format(DateTimeFormatter.ofPattern("a")), TrackType.Small, Modifier.padding(bottom = 11.dp))
-                    }
-                }
-            }
             if (tab == "Today" && testing) item {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Box(Modifier.fillMaxWidth(), contentAlignment = if (lensOnRight) Alignment.CenterEnd else Alignment.CenterStart) {
@@ -252,7 +244,7 @@ internal fun StudyScreen(
                 }
             }
             report?.let { message -> item { Text(message, TrackType.Small) } }
-            if (tab == "Apps" || (tab == "Today" && active == 0L)) {
+            if (tab == "Apps") {
             item {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("Pinned apps", TrackType.Title, Modifier.weight(1f).semantics { heading() })
@@ -307,19 +299,14 @@ internal fun StudyScreen(
                     refract = true
                 })
             }
+        item {
+            MobileCommand("Settings", onSettings)
+            if (optical) MobileCommand(if (glass) "Glass on" else "Glass off", {
+                glass = !glass
+                store.glass = glass
+            })
         }
-        Row(Modifier.fillMaxWidth().padding(start = 26.dp, end = 26.dp, bottom = 10.dp)
-            .studySurface(wantsGlass, scene.width.toFloat(), scene.height.toFloat(), testing, refract || !testing)
-            .padding(4.dp).selectableGroup(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            listOf("Today", "Plan", "Apps").forEach { label ->
-                val selected = tab == label
-                Box(Modifier.weight(1f).heightIn(min = 48.dp)
-                    .background(if (selected) Color.White.copy(alpha = .13f) else Color.Transparent, RoundedCornerShape(25.dp))
-                    .selectable(selected, role = Role.Tab) { tab = label },
-                    contentAlignment = Alignment.Center) {
-                    Text(label, TrackType.BodyMedium)
-                }
-            }
+        }
         }
     }
     if (importing) ImportStudyPlan({ importing = false }) { raw ->
