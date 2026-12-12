@@ -48,3 +48,23 @@ jobs:
           export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.2.12479018"
           bash scripts/build-core.sh
           bash gradlew :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest :app:assembleRelease
+      - name: Retain debug build for launcher review
+        if: github.head_ref == 'feat/track-quiet-home' && success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: track-debug
+          retention-days: 7
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+      - name: Exercise Quiet Home on a disposable emulator
+        if: github.head_ref == 'feat/track-quiet-home' && success()
+        working-directory: android
+        run: |
+          sha256sum app/build/outputs/apk/debug/app-debug.apk
+          bash scripts/quiet-home-smoke.sh
+      - uses: actions/upload-artifact@v4
+        if: always() && github.head_ref == 'feat/track-quiet-home'
+        with:
+          name: launcher-evidence
+          retention-days: 7
+          path: android/evidence

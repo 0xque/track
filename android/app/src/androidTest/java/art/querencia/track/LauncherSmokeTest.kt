@@ -161,6 +161,88 @@ class LauncherSmokeTest {
         bitmap.recycle()
     }
 
+    @Test fun quietHomeAndTravelingIndex() {
+        val prefs = app.getSharedPreferences("native_study_v1", Context.MODE_PRIVATE)
+        val apps = runBlocking { app.apps.load() }.filter { !it.packageName.endsWith(".test") }
+        val pins = apps.map { it.packageName }.distinct().take(6)
+        val start = java.time.LocalDateTime.now(java.time.ZoneId.of("Asia/Kolkata")).plusMinutes(15)
+        val sample = """[{"id":"demo","title":"Reading","minutes":40,"start":"$start"}]"""
+        check(prefs.edit().clear().putString("pins", pins.joinToString(",")).putString("sessions", sample).commit())
+        app.prefs.welcomeSeen = true
+        app.prefs.monoIcons = false
+        scenario = ActivityScenario.launch(MainActivity::class.java)
+        compose.waitUntil(15_000) {
+            compose.onAllNodesWithText("Reading").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNode(hasContentDescription("Time ", substring = true)).assertIsDisplayed()
+        compose.onNodeWithText("Reading").performScrollTo().assertIsDisplayed()
+        SystemClock.sleep(800)
+        capture("favorites")
+        compose.onNodeWithText("Reading").performClick()
+        compose.onNodeWithContentDescription("Start 25 min").performClick()
+        compose.waitUntil(5000) { compose.onAllNodes(hasContentDescription("Pause")).fetchSemanticsNodes().isNotEmpty() }
+        SystemClock.sleep(500)
+        capture("study-detail")
+        back()
+        compose.onNode(hasContentDescription("Time ", substring = true)).assertIsDisplayed()
+        compose.onNode(hasContentDescription("remaining", substring = true)).assertIsDisplayed()
+        SystemClock.sleep(650)
+        capture("running")
+        val compact = InstrumentationRegistry.getArguments().getString("compact") == "true"
+
+        val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
+        val recording = if (compact) null else automation.executeShellCommand("screenrecord --size 720x1280 --time-limit 14 /sdcard/rail.mp4")
+        SystemClock.sleep(1100)
+        openDrawer()
+        val rail = compose.onNodeWithContentDescription("App index")
+        rail.assertIsDisplayed()
+        SystemClock.sleep(1400)
+        capture("all-apps")
+        val bounds = rail.fetchSemanticsNode().boundsInRoot
+        val sections = art.querencia.track.ui.indexApps(runBlocking { app.apps.load() },
+            app.resources.configuration.locales[0]).sections
+        fun y(letter: String): Float {
+            val i = sections.indexOfFirst { it.label == letter }
+            check(i >= 0) { "Missing fixture $letter" }
+            return bounds.top + bounds.height * (i + .5f) / sections.size
+        }
+        val startTime = SystemClock.uptimeMillis()
+        fun touch(action: Int, y: Float) {
+            val event = android.view.MotionEvent.obtain(startTime, SystemClock.uptimeMillis(), action,
+                bounds.center.x, y, 0)
+            event.source = android.view.InputDevice.SOURCE_TOUCHSCREEN
+            check(automation.injectInputEvent(event, true))
+            event.recycle()
+        }
+        val h = y("H")
+        val t = y("T")
+        touch(android.view.MotionEvent.ACTION_DOWN, h)
+        SystemClock.sleep(400)
+        for ((from, to) in listOf(h to t, t to h)) {
+            for (step in 1..25) {
+                touch(android.view.MotionEvent.ACTION_MOVE, from + (to - from) * step / 25f)
+                SystemClock.sleep(24)
+            }
+            SystemClock.sleep(300)
+            compose.onNodeWithText(if (to == t) "Timer fixture" else "Home fixture").assertIsDisplayed()
+        }
+        touch(android.view.MotionEvent.ACTION_UP, h)
+        SystemClock.sleep(650)
+        back()
+        SystemClock.sleep(600)
+        compose.onNodeWithText("Reading").performClick()
+        compose.onNodeWithContentDescription("Pause").performClick()
+        compose.waitUntil(5000) { compose.onAllNodes(hasContentDescription("Resume")).fetchSemanticsNodes().isNotEmpty() }
+        scenario!!.recreate()
+        compose.waitUntil(5000) { compose.onAllNodes(hasContentDescription("Resume")).fetchSemanticsNodes().isNotEmpty() }
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Resume").performClick()
+        compose.waitUntil(5000) { compose.onAllNodes(hasContentDescription("Pause")).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithContentDescription("End session").performClick()
+        compose.waitUntil(5000) { prefs.contains("history") && !prefs.contains("run") }
+        recording?.let { android.os.ParcelFileDescriptor.AutoCloseInputStream(it).use { pipe -> pipe.readBytes() } }
+    }
+
     @Test fun firstRunStaysUnpairedAndDoesNotChangeHomeRole() {
         val homeBefore = holdsHomeRole(app)
         scenario = ActivityScenario.launch(MainActivity::class.java)

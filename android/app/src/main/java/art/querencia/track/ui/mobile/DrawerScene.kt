@@ -121,6 +121,9 @@ internal fun DrawerScene(
             Box(
                 Modifier.fillMaxSize().then(homeInput).graphicsLayer {
                     val progress = if (motion.reduceMotion) 0f else motion.progress
+                    alpha = if (motion.reduceMotion) {
+                        if (motion.progress >= 1f) 0f else 1f
+                    } else (1f - motion.progress * 1.4f).coerceIn(0f, 1f)
                     transformOrigin = TransformOrigin(0.5f, 0f)
                     scaleX = 1f - 0.04f * progress
                     scaleY = scaleX

@@ -43,4 +43,19 @@ class StudyStoreTest {
         assertEquals(43, resumed.remainingSeconds(107_000, 7))
     }
 
+
+    @Test fun recordsOnlyRunningTimeAndRejectsReboots() {
+        val run = StudyRun("Read", 61_000, 3, started = 1000)
+        val paused = run.togglePause(11_000, 3)
+        assertEquals(10_000L, paused.record(91_000, 3, 5_000)!!.elapsed)
+        val resumed = paused.togglePause(91_000, 3)
+        assertEquals(20_000L, resumed.record(101_000, 3, 1_000)!!.elapsed)
+        assertFalse(resumed.record(101_000, 3, 999_999)!!.completed)
+        val recovered = resumed.copy().record(151_000, 3, 900_000)!!
+        assertEquals(60_000L, recovered.elapsed)
+        assertEquals(890_000L, recovered.ended)
+        assertTrue(recovered.completed)
+        assertNull(resumed.record(151_000, 4, 900_000))
+        assertNull(run.record(900, 3, 900_000))
+    }
 }
