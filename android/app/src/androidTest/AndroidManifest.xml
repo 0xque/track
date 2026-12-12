@@ -1,0 +1,20 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!-- Provide stable H and T sections on the minimal AOSP test image. -->
+        <activity android:name="android.app.Activity" android:exported="false" />
+        <activity-alias android:name=".HomeFixture" android:targetActivity="android.app.Activity"
+            android:label="Home fixture" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".TimerFixture" android:targetActivity="android.app.Activity"
+            android:label="Timer fixture" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+    </application>
+</manifest>
