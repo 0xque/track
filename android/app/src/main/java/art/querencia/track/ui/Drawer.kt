@@ -26,11 +26,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.layout.systemGestures
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -68,6 +69,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import art.querencia.track.data.AppEntry
@@ -134,14 +136,15 @@ internal fun AppDrawer(
     val closeFocus = remember { FocusRequester() }
     val searchFocus = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
-    val fontScale = LocalDensity.current.fontScale
-    val gridState = rememberLazyGridState()
-    val columns = remember(fontScale) { GridCells.Adaptive(maxOf(76f, 48f + 20f * fontScale).dp) }
+    val locale = LocalConfiguration.current.locales[0]
+    val index = remember(apps, locale) { indexApps(apps, locale) }
+    val list = rememberLazyListState()
+    var searching by remember { mutableStateOf(false) }
     val ink = TrackColors.Foreground
     val mutedInk = TrackColors.MutedForeground
     val fieldColor = TrackColors.Muted
     val borderColor = TrackColors.Border
-    val appLabelStyle = TrackType.Small.copy(color = ink, textAlign = TextAlign.Center)
+    val appLabelStyle = TrackType.Body.copy(fontSize = 18.sp, color = ink)
     fun cancelSearch() {
         query = ""
         focusManager.clearFocus()
@@ -159,25 +162,25 @@ internal fun AppDrawer(
         if (!visible) {
             query = ""
             menuFor = null
-            if (gridState.firstVisibleItemIndex != 0 || gridState.firstVisibleItemScrollOffset != 0) {
-                gridState.scrollToItem(0)
+            if (list.firstVisibleItemIndex != 0 || list.firstVisibleItemScrollOffset != 0) {
+                list.scrollToItem(0)
             }
         }
     }
-    val matches = remember(apps, query) {
-        if (query.isBlank()) apps
+    val matches = remember(index, query) {
+        if (query.isBlank()) index.apps
         else apps.filter { it.label.contains(query.trim(), ignoreCase = true) }
             // Names that start with the query come first.
             .sortedByDescending { it.label.startsWith(query.trim(), ignoreCase = true) }
     }
     val tasks by produceState(emptyList<TaskItem>(), query) {
         value = emptyList()
-        value = taskMatches(query.trim())
+        if (query.isNotBlank()) value = taskMatches(query.trim())
     }
 
     val accessibility = if (active) Modifier else Modifier.semantics { hideFromAccessibility() }
     Column(
-        Modifier.fillMaxSize().then(accessibility)
+        Modifier.fillMaxSize().then(if (TrackColors.isDark) Modifier.studyWallpaper(false) else Modifier).then(accessibility)
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
             .imePadding(),
     ) {
@@ -220,7 +223,7 @@ internal fun AppDrawer(
             SearchIcon(ink)
             BasicTextField(
                 value = query,
-                onValueChange = { query = it.take(60) },
+                onValueChange = { query = it.take(60); list.requestScrollToItem(0) },
                 enabled = active,
                 singleLine = true,
                 textStyle = TrackType.Body,
@@ -229,7 +232,7 @@ internal fun AppDrawer(
                 keyboardActions = KeyboardActions(onGo = {
                     tasks.firstOrNull()?.let(onOpenTask) ?: matches.firstOrNull()?.let(onLaunch)
                 }),
-                modifier = Modifier.weight(1f).focusRequester(searchFocus).semantics { contentDescription = "Search apps and tasks" },
+                modifier = Modifier.weight(1f).focusRequester(searchFocus).onFocusChanged { searching = it.isFocused }.semantics { contentDescription = "Search apps and tasks" },
                 decorationBox = { input ->
                     Box(Modifier.fillMaxWidth().heightIn(min = 48.dp), contentAlignment = Alignment.CenterStart) {
                         if (query.isEmpty()) {
@@ -255,29 +258,8 @@ internal fun AppDrawer(
             }
         }
 
-        LazyVerticalGrid(
-            columns = columns,
-            state = gridState,
-            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-            modifier = Modifier.fillMaxSize(),
-            userScrollEnabled = active,
-        ) {
-            if (tasks.isNotEmpty()) {
-                item(key = "task-results", contentType = "task-results", span = { GridItemSpan(maxLineSpan) }) {
-                    Column(Modifier.padding(horizontal = 8.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text("TASKS", TrackType.Label, Modifier.semantics { heading() })
-                        tasks.forEach { task ->
-                            Row(
-                                Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                                    .clickable(enabled = active, role = Role.Button) { onOpenTask(task) }
-                                    .padding(vertical = 8.dp),
-                            ) { Text(task.title, TrackType.BodyMedium) }
-                        }
-                    }
-                }
-            }
-            items(matches, key = { it.packageName + it.activity }, contentType = { "app" }) { app ->
+        fun androidx.compose.foundation.lazy.LazyListScope.appRows(matches: List<AppEntry>) {
+            items(matches, key = { "app:${it.packageName}/${it.activity}" }, contentType = { "app" }) { app ->
                 val openMenu = {
                     keyboard?.hide()
                     menuFor = app
@@ -286,14 +268,14 @@ internal fun AppDrawer(
                 // Keep the interaction/animation nodes allocated while offscreen;
                 // opening only changes their enabled flag, not every cell's tree.
                 val actions = keys.pressable(enabled = active, onLongClick = openMenu, onLongClickLabel = "App shortcuts") { onLaunch(app) }
-                Column(
-                    Modifier.fillMaxWidth().heightIn(min = 48.dp).then(actions)
+                Row(
+                    Modifier.fillMaxWidth().heightIn(min = 58.dp).then(actions)
                         .padding(vertical = 8.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
                     Box {
-                        AppIcon(repo, app.packageName, mono = mono, label = app.label, ink = ink)
+                        AppIcon(repo, app.packageName, 28.dp, mono = mono, label = app.label, ink = ink)
                         if (active && menuFor == app) {
                             ShortcutPopup(
                                 title = app.label,
@@ -311,14 +293,53 @@ internal fun AppDrawer(
                     Text(app.label, appLabelStyle, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
             }
+        }
+        val showRail = active && !searching && query.isEmpty() && tasks.isEmpty() && index.sections.size > 1
+        androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
+        val tail = (maxHeight - 108.dp).coerceAtLeast(0.dp)
+        LazyColumn(
+            state = list,
+            contentPadding = PaddingValues(start = 24.dp, end = if (showRail) 72.dp else 24.dp, bottom = 16.dp),
+            modifier = Modifier.fillMaxSize(),
+            userScrollEnabled = active,
+        ) {
+            if (query.isEmpty() && tasks.isEmpty()) {
+                index.sections.forEachIndexed { i, section ->
+                    item(key = "section:${section.label}") {
+                        Text(section.label, TrackType.Small, Modifier.padding(vertical = 10.dp).semantics { heading() })
+                    }
+                    val end = index.sections.getOrNull(i + 1)?.first ?: matches.size
+                    appRows(matches.subList(section.first, end))
+                }
+                if (matches.isNotEmpty()) item { androidx.compose.foundation.layout.Spacer(Modifier.height(tail)) }
+            }
+            if (tasks.isNotEmpty()) {
+                item(key = "task-results", contentType = "task-results") {
+                    Column(Modifier.padding(horizontal = 8.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("TASKS", TrackType.Label, Modifier.semantics { heading() })
+                        tasks.forEach { task ->
+                            Row(
+                                Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                                    .clickable(enabled = active, role = Role.Button) { onOpenTask(task) }
+                                    .padding(vertical = 8.dp),
+                            ) { Text(task.title, TrackType.BodyMedium) }
+                        }
+                    }
+                }
+            }
+            if (query.isNotEmpty() || tasks.isNotEmpty()) appRows(matches)
             if (matches.isEmpty() && tasks.isEmpty()) {
-                item(key = "no-results", contentType = "no-results", span = { GridItemSpan(maxLineSpan) }) {
+                item(key = "no-results", contentType = "no-results") {
                     Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("No matches", TrackType.Title.copy(textAlign = TextAlign.Center))
                         Text("Try a different app or task name.", TrackType.Small.copy(textAlign = TextAlign.Center))
                     }
                 }
             }
+        }
+        if (showRail) AlphabetRail(index.sections.mapIndexed { i, section -> section.copy(first = section.first + i) },
+            list, Modifier.align(AbsoluteAlignment.CenterRight)
+                .windowInsetsPadding(WindowInsets.systemGestures.only(WindowInsetsSides.Right)))
         }
     }
 }
