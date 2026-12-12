@@ -181,19 +181,22 @@ class LauncherSmokeTest {
         compose.onNodeWithText("Reading").performClick()
         compose.onNodeWithContentDescription("Start 25 min").performClick()
         compose.waitUntil(5000) { compose.onAllNodes(hasContentDescription("Pause")).fetchSemanticsNodes().isNotEmpty() }
+        SystemClock.sleep(500)
         capture("study-detail")
         back()
         compose.onNode(hasContentDescription("Time ", substring = true)).assertIsDisplayed()
         compose.onNode(hasContentDescription("remaining", substring = true)).assertIsDisplayed()
+        SystemClock.sleep(650)
         capture("running")
-        if (InstrumentationRegistry.getArguments().getString("compact") == "true") return
+        val compact = InstrumentationRegistry.getArguments().getString("compact") == "true"
 
         val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
-        val recording = automation.executeShellCommand("screenrecord --size 720x1280 --time-limit 14 /sdcard/rail.mp4")
+        val recording = if (compact) null else automation.executeShellCommand("screenrecord --size 720x1280 --time-limit 14 /sdcard/rail.mp4")
         SystemClock.sleep(1100)
         openDrawer()
         val rail = compose.onNodeWithContentDescription("App index")
         rail.assertIsDisplayed()
+        SystemClock.sleep(1400)
         capture("all-apps")
         val bounds = rail.fetchSemanticsNode().boundsInRoot
         val sections = art.querencia.track.ui.indexApps(runBlocking { app.apps.load() },
@@ -224,8 +227,9 @@ class LauncherSmokeTest {
             compose.onNodeWithText(if (to == t) "Timer fixture" else "Home fixture").assertIsDisplayed()
         }
         touch(android.view.MotionEvent.ACTION_UP, h)
-        SystemClock.sleep(450)
+        SystemClock.sleep(650)
         back()
+        SystemClock.sleep(600)
         compose.onNodeWithText("Reading").performClick()
         compose.onNodeWithContentDescription("Pause").performClick()
         compose.waitUntil(5000) { compose.onAllNodes(hasContentDescription("Resume")).fetchSemanticsNodes().isNotEmpty() }
@@ -236,7 +240,7 @@ class LauncherSmokeTest {
         compose.waitUntil(5000) { compose.onAllNodes(hasContentDescription("Pause")).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithContentDescription("End session").performClick()
         compose.waitUntil(5000) { prefs.contains("history") && !prefs.contains("run") }
-        android.os.ParcelFileDescriptor.AutoCloseInputStream(recording).use { it.readBytes() }
+        recording?.let { android.os.ParcelFileDescriptor.AutoCloseInputStream(it).use { pipe -> pipe.readBytes() } }
     }
 
     @Test fun firstRunStaysUnpairedAndDoesNotChangeHomeRole() {

@@ -38,8 +38,9 @@ internal fun QuietHome(
     val pattern = remember(locale) { DateFormat.getBestDateTimePattern(locale, "EEEEMMMMd") }
     val time = now.format(DateTimeFormatter.ofPattern(if (use24) "HH:mm" else "h:mm", locale))
     BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = 24.dp)) {
-        val clockSize = minOf(60f, maxWidth.value / (3.35f * LocalDensity.current.fontScale)).sp
-        val top = (maxHeight * .10f).coerceAtMost(84.dp)
+        val short = maxHeight < 660.dp
+        val clockSize = minOf(if (short) 52f else 60f, maxWidth.value / (3.35f * LocalDensity.current.fontScale)).sp
+        val top = (maxHeight * (if (short) .055f else .10f)).coerceAtMost(84.dp)
         val viewport = maxHeight
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).heightIn(min = viewport)
             .padding(top = top, bottom = 16.dp), verticalArrangement = Arrangement.SpaceBetween) {
@@ -49,10 +50,10 @@ internal fun QuietHome(
                     Modifier.semantics { contentDescription = "Time $time" }, maxLines = 1)
                 Text(now.format(DateTimeFormatter.ofPattern(pattern, locale)), TrackType.Body.copy(
                     fontSize = 17.sp, color = TrackColors.MutedForeground))
-                Spacer(Modifier.height(36.dp))
+                Spacer(Modifier.height(if (short) 18.dp else 36.dp))
             }
             Column {
-                Row(Modifier.fillMaxWidth().heightIn(min = 58.dp)
+                Row(Modifier.fillMaxWidth().heightIn(min = if (short) 50.dp else 58.dp)
                     .clickable(role = Role.Button, onClickLabel = "Open Study", onClick = onStudy),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                     val ink = TrackColors.Foreground
@@ -61,12 +62,12 @@ internal fun QuietHome(
                         val h = size.height
                         val book = Path().apply {
                             moveTo(w * .5f, h * .24f)
-                            quadraticBezierTo(w * .28f, h * .10f, w * .06f, h * .19f)
+                            quadraticTo(w * .28f, h * .10f, w * .06f, h * .19f)
                             lineTo(w * .06f, h * .82f)
-                            quadraticBezierTo(w * .28f, h * .74f, w * .5f, h * .88f)
-                            quadraticBezierTo(w * .72f, h * .74f, w * .94f, h * .82f)
+                            quadraticTo(w * .28f, h * .74f, w * .5f, h * .88f)
+                            quadraticTo(w * .72f, h * .74f, w * .94f, h * .82f)
                             lineTo(w * .94f, h * .19f)
-                            quadraticBezierTo(w * .72f, h * .10f, w * .5f, h * .24f)
+                            quadraticTo(w * .72f, h * .10f, w * .5f, h * .24f)
                             lineTo(w * .5f, h * .88f)
                         }
                         drawPath(book, ink, style = Stroke(1.8.dp.toPx()))

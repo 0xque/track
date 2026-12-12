@@ -69,6 +69,12 @@ internal fun Favorites(
         return
     }
 
+    val short = compact && androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < 770
+    val rowHeight = when {
+        short -> 50.dp
+        compact -> 58.dp
+        else -> 48.dp
+    }
     val order = entries.map { it.packageName }
     val heights = remember { mutableStateMapOf<String, Int>() }
     val canReorder = order.size > 1 && order.distinct().size == order.size
@@ -129,8 +135,8 @@ internal fun Favorites(
                         Modifier
                     }
                     Row(
-                        Modifier.weight(1f).heightIn(min = if (compact) 58.dp else 48.dp).then(input)
-                            .padding(vertical = 11.dp),
+                        Modifier.weight(1f).heightIn(min = rowHeight).then(input)
+                            .padding(vertical = if (short) 8.dp else 11.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(if (compact) 16.dp else 20.dp),
                     ) {

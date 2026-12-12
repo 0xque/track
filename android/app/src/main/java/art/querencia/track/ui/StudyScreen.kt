@@ -217,7 +217,7 @@ internal fun StudyScreen(
                     val selected = tab == label
                     Box(Modifier.weight(1f).heightIn(min = 48.dp)
                         .background(if (selected) TrackColors.Foreground.copy(alpha = .13f) else Color.Transparent, RoundedCornerShape(25.dp))
-                        .selectable(selected, role = Role.Tab) { tab = label },
+                        .selectable(selected, role = Role.Tab) { test = false; tab = label },
                         contentAlignment = Alignment.Center) {
                         Text(label, TrackType.BodyMedium)
                     }
@@ -228,7 +228,7 @@ internal fun StudyScreen(
                 contentPadding = PaddingValues(horizontal = 24.dp, vertical = 18.dp),
                 verticalArrangement = Arrangement.spacedBy(18.dp),
             ) {
-                if (tab == "Today" && testing) item {
+                if (tab == "Apps" && testing) item {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Box(Modifier.fillMaxWidth(), contentAlignment = if (lensOnRight) Alignment.CenterEnd else Alignment.CenterStart) {
                             Box(Modifier.fillMaxWidth(.76f).height(77.dp)
@@ -352,7 +352,7 @@ internal fun StudyScreen(
                     }
                     item { planTasks() }
                 }
-                if (optical && tab == "Today") item {
+                if (optical && tab == "Apps") item {
                     MobileCommand(if (test) "Done testing" else "Test the glass", {
                         test = !test
                         refract = true
@@ -360,7 +360,7 @@ internal fun StudyScreen(
                 }
                 item {
                     MobileCommand("Settings", onSettings)
-                    if (optical) MobileCommand(if (glass) "Glass on" else "Glass off", {
+                    if (optical && tab == "Apps") MobileCommand(if (glass) "Glass on" else "Glass off", {
                         glass = !glass
                         store.glass = glass
                     })
