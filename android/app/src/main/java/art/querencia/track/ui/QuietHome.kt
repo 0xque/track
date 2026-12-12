@@ -31,7 +31,7 @@ import kotlinx.coroutines.delay
 
 @Composable
 internal fun QuietHome(
-    now: ZonedDateTime, use24: Boolean, title: String?, run: StudyRun?, boot: Int,
+    now: ZonedDateTime, use24: Boolean, title: String?, run: StudyRun?, boot: Int, last: art.querencia.track.data.StudyRecord?,
     onStudy: () -> Unit, favorites: @Composable () -> Unit,
 ) {
     val locale = Locale.getDefault()
@@ -40,13 +40,18 @@ internal fun QuietHome(
     BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = 24.dp)) {
         val clockSize = minOf(60f, maxWidth.value / (3.35f * LocalDensity.current.fontScale)).sp
         val top = (maxHeight * .10f).coerceAtMost(84.dp)
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = top)) {
+        val viewport = maxHeight
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).heightIn(min = viewport)
+            .padding(top = top, bottom = 16.dp), verticalArrangement = Arrangement.SpaceBetween) {
+            Column {
             Text(time, TrackType.Number.copy(fontSize = clockSize, lineHeight = clockSize * 1.14f,
                 fontWeight = FontWeight.Normal, letterSpacing = (-2).sp),
                 Modifier.semantics { contentDescription = "Time $time" }, maxLines = 1)
             Text(now.format(DateTimeFormatter.ofPattern(pattern, locale)), TrackType.Body.copy(
                 fontSize = 17.sp, color = TrackColors.MutedForeground))
             Spacer(Modifier.height(36.dp))
+            }
+            Column {
             Row(Modifier.fillMaxWidth().heightIn(min = 58.dp)
                 .clickable(role = Role.Button, onClickLabel = "Open Study", onClick = onStudy),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -66,12 +71,18 @@ internal fun QuietHome(
                     }
                     drawPath(book, ink, style = Stroke(1.8.dp.toPx()))
                 }
-                Text(run?.title ?: title ?: "Study", TrackType.Body.copy(fontSize = 18.sp),
+                Text(run?.title ?: last?.title ?: title ?: "Study", TrackType.Body.copy(fontSize = 18.sp),
                     Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
                 if (run != null) Remaining(run, boot)
-                else Text(if (title == null) "No plan" else "Up next", TrackType.Small)
+                else Text(when {
+                    last?.completed == true -> "Completed"
+                    last != null -> "Ended"
+                    title == null -> "No plan"
+                    else -> "Up next"
+                }, TrackType.Small)
             }
             favorites()
+            }
         }
     }
 }

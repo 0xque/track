@@ -65,6 +65,10 @@ import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.util.UUID
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.launch
+import art.querencia.track.data.SyncState
 
 private val entryFormat = DateTimeFormatter.ofPattern("uuuu-MM-dd HH:mm").withResolverStyle(java.time.format.ResolverStyle.STRICT)
 private val dateFormat = DateTimeFormatter.ofPattern("EEEE, d MMM")
@@ -82,6 +86,7 @@ internal fun StudyScreen(
     onSettings: () -> Unit,
     homePresses: Int,
     drawerVisible: Boolean,
+    syncState: SyncState,
     favorites: @Composable () -> Unit,
     planTasks: @Composable () -> Unit,
 ) {
@@ -89,7 +94,16 @@ internal fun StudyScreen(
     val haptic = LocalHapticFeedback.current
     val store = remember { StudyStore(context) }
     var current by remember { mutableStateOf(ZonedDateTime.now()) }
-    var elapsed by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
+    var use24 by remember { mutableStateOf(DateFormat.is24HourFormat(context)) }
+    val scope = rememberCoroutineScope()
+    var saving by remember { mutableStateOf(false) }
+    var history by remember { mutableStateOf(emptyList<art.querencia.track.data.StudyRecord>()) }
+    var ready by remember { mutableStateOf(false) }
+    LaunchedEffect(store) {
+        history = withContext(Dispatchers.IO) { store.history() }
+        ready = true
+    }
+    var expanded by rememberSaveable { mutableStateOf(false) }
     var sessions by remember { mutableStateOf(store.sessions()) }
     var running by remember { mutableStateOf(store.run()) }
     var reminders by remember { mutableStateOf(store.reminders) }
@@ -119,33 +133,54 @@ internal fun StudyScreen(
     BackHandler(enabled = !drawerVisible && (tab != "Home" || test)) {
         if (test) test = false else tab = "Home"
     }
-    LaunchedEffect(owner) {
-        owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-        while (true) {
-            val now = SystemClock.elapsedRealtime()
-            elapsed = now
-            current = ZonedDateTime.now()
-            if (running?.remainingSeconds(now, boot) == 0L) {
-                running = null
-                store.saveRun(null)
-                report = "Study session complete"
+    fun persist(revised: StudyRun?, finish: Boolean = false, after: () -> Unit = {}) {
+        if (saving || !ready) return
+        saving = true
+        val record = if (finish) running?.record(SystemClock.elapsedRealtime(), boot, System.currentTimeMillis()) else null
+        val updated = record?.let { (listOf(it) + history).take(100) }
+        scope.launch {
+            try {
+                val saved = withContext(Dispatchers.IO) { store.saveRun(revised, updated) }
+                if (saved) {
+                    running = revised
+                    if (updated != null) history = updated
+                    report = when {
+                        !finish -> null
+                        record == null -> "Timer interrupted by a restart. No time recorded."
+                        record.completed -> "Study session complete"
+                        else -> "Session ended"
+                    }
+                    after()
+                } else report = "Couldn't save the timer. Try again."
+            } finally {
+                saving = false
             }
-            if (reminders && running == null) {
-                val nowPlan = current.withZoneSameInstant(studyZone)
-                val due = sessions.filter { it.startAt(nowPlan).isAfter(nowPlan) }
-                    .minByOrNull { it.startAt(nowPlan) }
-                if (due != null && java.time.Duration.between(nowPlan, due.startAt(nowPlan)).seconds in 0L..300L &&
-                    store.markReminder("${due.id}|${due.start}")) {
-                    report = "${due.title} starts within five minutes."
-                }
-            }
-            delay(1000)
-        }
         }
     }
-    val active = running?.remainingSeconds(elapsed, boot)?.takeIf { it > 0 } ?: 0L
+    LaunchedEffect(owner, drawerVisible) {
+        if (drawerVisible) return@LaunchedEffect
+        owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                current = ZonedDateTime.now().withSecond(0).withNano(0)
+                use24 = DateFormat.is24HourFormat(context)
+                if (running?.remainingSeconds(SystemClock.elapsedRealtime(), boot) == 0L && !saving) {
+                    persist(null, finish = true)
+                }
+                delay(1000)
+            }
+        }
+    }
     val planNow = current.withZoneSameInstant(studyZone)
-    val next = studyNext(sessions, planNow)
+    val next = remember(sessions, planNow) { studyNext(sessions, planNow) }
+    LaunchedEffect(reminders, running, sessions, planNow) {
+        if (reminders && running == null) {
+            val due = sessions.filter { it.startAt(planNow).isAfter(planNow) }.minByOrNull { it.startAt(planNow) }
+            if (due != null && java.time.Duration.between(planNow, due.startAt(planNow)).seconds in 0L..300L &&
+                withContext(Dispatchers.IO) { store.markReminder("${due.id}|${due.start}") }) {
+                report = "${due.title} starts within five minutes."
+            }
+        }
+    }
     fun openLesson(link: String) {
         // Use normal Android browsing, honor any existing launcher app protection.
         val view = Intent(Intent.ACTION_VIEW, Uri.parse(link)).addCategory(Intent.CATEGORY_BROWSABLE)
@@ -158,16 +193,16 @@ internal fun StudyScreen(
         val time = SystemClock.elapsedRealtime()
         if (boot < 0) { report = "Couldn't read this phone's timer state."; return }
         val new = StudyRun(next?.title ?: "Study session", time + duration * 60_000L, boot, next?.link, time)
-        if (!store.saveRun(new)) { report = "Couldn't save the timer."; return }
-        running = new
-        elapsed = time
-        report = null
-        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-        new.link?.let(::openLesson)
+        persist(new) {
+            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+            new.link?.let(::openLesson)
+        }
     }
-    fun end() {
-        if (store.saveRun(null)) { running = null; report = null }
-        else report = "Couldn't stop the saved timer."
+    LaunchedEffect(report) {
+        if (report == "Study session complete" || report == "Session ended") {
+            delay(8000)
+            report = null
+        }
     }
     val wantsGlass = optical && (glass || test)
     val testing = test && optical
@@ -175,7 +210,8 @@ internal fun StudyScreen(
     Column(Modifier.fillMaxSize().onSizeChanged { scene = it }.then(wallpaper)
         .windowInsetsPadding(WindowInsets.safeDrawing).padding(bottom = 48.dp)) {
         if (tab == "Home") {
-            QuietHome(current, DateFormat.is24HourFormat(context), next?.title, running, boot,
+            QuietHome(current, use24, next?.title, running, boot,
+                history.firstOrNull()?.takeIf { report == "Study session complete" || report == "Session ended" },
                 { tab = "Today" }, favorites)
         } else key(tab) {
         Row(Modifier.fillMaxWidth().padding(start = 26.dp, end = 26.dp, top = 10.dp)
@@ -184,7 +220,7 @@ internal fun StudyScreen(
             listOf("Today", "Plan", "Apps").forEach { label ->
                 val selected = tab == label
                 Box(Modifier.weight(1f).heightIn(min = 48.dp)
-                    .background(if (selected) Color.White.copy(alpha = .13f) else Color.Transparent, RoundedCornerShape(25.dp))
+                    .background(if (selected) TrackColors.Foreground.copy(alpha = .13f) else Color.Transparent, RoundedCornerShape(25.dp))
                     .selectable(selected, role = Role.Tab) { tab = label },
                     contentAlignment = Alignment.Center) {
                     Text(label, TrackType.BodyMedium)
@@ -212,29 +248,26 @@ internal fun StudyScreen(
                 }
             }
             if (tab == "Today") item {
-                val label = if (active > 0) "FOCUS" else "NEXT UP"
-                Column(Modifier.fillMaxWidth().studySurface(wantsGlass, scene.width.toFloat(), scene.height.toFloat(), testing, refract || !testing)
-                    .padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(label, TrackType.Label)
-                    if (active > 0) {
-                        Text(running?.title.orEmpty(), TrackType.Title)
-                        Text("${active / 60}:${(active % 60).toString().padStart(2, '0')}", TrackType.Number.copy(fontSize = 38.sp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            MobileCommand(if (running?.pausedMs == null) "Pause" else "Resume", {
-                                val now = SystemClock.elapsedRealtime()
-                                running?.togglePause(now, boot)?.let { revised ->
-                                    if (store.saveRun(revised)) { elapsed = now; running = revised }
-                                    else report = "Couldn't save the timer."
-                                }
-                            }, primary = true)
-                            MobileCommand("End session", { end() })
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    val session = running
+                    if (session != null) {
+                        Text(session.title, TrackType.Title)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("Session timer · remaining", TrackType.Body, Modifier.weight(1f))
+                            Remaining(session, boot)
+                        }
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            MobileCommand(if (session.pausedMs == null) "Pause" else "Resume", {
+                                persist(session.togglePause(SystemClock.elapsedRealtime(), boot))
+                            }, enabled = ready && !saving, primary = true)
+                            MobileCommand("End session", { persist(null, finish = true) }, enabled = ready && !saving)
                         }
                         running?.link?.let { link -> MobileCommand("Open lesson", { openLesson(link) }) }
                     } else {
                         Text(next?.title ?: "Ready when you are", TrackType.Title)
                         Text(next?.startAt(planNow)?.format(appointmentFormat) ?: "Start a timer or add something to study.", TrackType.Small)
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            MobileCommand("Start $duration min", { start() }, primary = true)
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            MobileCommand("Start $duration min", { start() }, enabled = ready && !saving, primary = true)
                             MobileCommand(if (duration == 25) "Switch to 50" else "Switch to 25", {
                                 duration = if (duration == 25) 50 else 25
                                 store.minutes = duration
@@ -244,6 +277,36 @@ internal fun StudyScreen(
                 }
             }
             report?.let { message -> item { Text(message, TrackType.Small) } }
+            if (tab == "Today") {
+                item { StudyActivity(current.toLocalDate()) }
+                item {
+                    Text("Recent sessions", TrackType.BodyMedium, Modifier.semantics { heading() })
+                    if (ready && history.isEmpty()) Text("No sessions recorded on this phone.", TrackType.Small)
+                }
+                items(if (expanded) history else history.take(3)) { record ->
+                    val date = java.time.Instant.ofEpochMilli(record.ended).atZone(current.zone)
+                    val seconds = record.elapsed / 1000
+                    Column {
+                        Text(record.title, TrackType.Body)
+                        val state = if (record.completed) "Completed" else "Ended"
+                        Text("${date.format(appointmentFormat)} · $state · ${seconds / 60}m ${seconds % 60}s", TrackType.Small)
+                    }
+                }
+                if (history.size > 3) item {
+                    MobileCommand(if (expanded) "Show less" else "View history", { expanded = !expanded })
+                }
+                next?.let { planned -> item {
+                    Text("Plan · ${planned.minutes} min", TrackType.BodyMedium)
+                    Text("${planned.title} · ${planned.start.format(appointmentFormat)} IST", TrackType.Small)
+                } }
+                item {
+                    Text(when (syncState) {
+                        SyncState.Local -> "Saved on this phone · pairing is optional"
+                        is SyncState.Failed -> "Offline · timers and plans stay on this phone"
+                        else -> "Timer history stays on this phone"
+                    }, TrackType.Small)
+                }
+            }
             if (tab == "Apps") {
             item {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {

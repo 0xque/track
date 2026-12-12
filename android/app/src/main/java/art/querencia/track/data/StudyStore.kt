@@ -1,7 +1,6 @@
 package art.querencia.track.data
 
 import android.content.Context
-import android.os.SystemClock
 import android.provider.Settings
 import org.json.JSONArray
 import org.json.JSONObject
@@ -32,9 +31,20 @@ internal fun studyHttps(value: String): String? = runCatching {
 
 internal data class StudyRun(
     val title: String, val deadline: Long, val boot: Int, val link: String? = null, val started: Long = 0, val pausedMs: Long? = null,
+    val durationMs: Long = (deadline - started).coerceIn(0L, 3_000_000L),
 ) {
+    fun trusted(now: Long, currentBoot: Int) = boot >= 0 && boot == currentBoot && now >= started
+
+    fun record(now: Long, currentBoot: Int, wallMs: Long): StudyRecord? {
+        if (!trusted(now, currentBoot)) return null
+        val remaining = remainingMs(now, currentBoot)
+        val finished = remaining == 0L
+        val ended = if (finished) wallMs - (now - deadline).coerceAtLeast(0) else wallMs
+        return StudyRecord(title, ended, (durationMs - remaining).coerceIn(0, durationMs), finished)
+    }
+
     fun remainingMs(now: Long, currentBoot: Int): Long =
-        if (boot < 0 || currentBoot != boot || now < started) 0
+        if (!trusted(now, currentBoot)) 0
         else (pausedMs ?: (deadline - now)).coerceIn(0L, 3_000_000L)
     fun remainingSeconds(now: Long, currentBoot: Int): Long = (remainingMs(now, currentBoot) + 999) / 1000
     fun togglePause(now: Long, currentBoot: Int): StudyRun {
@@ -44,6 +54,8 @@ internal data class StudyRun(
         else copy(pausedMs = left)
     }
 }
+
+internal data class StudyRecord(val title: String, val ended: Long, val elapsed: Long, val completed: Boolean)
 
 internal class StudyStore(context: Context) {
     private val prefs = context.getSharedPreferences("native_study_v1", Context.MODE_PRIVATE)
@@ -84,14 +96,29 @@ internal class StudyStore(context: Context) {
     fun run(): StudyRun? = runCatching {
         val obj = JSONObject(prefs.getString("run", "{}") ?: "{}")
         StudyRun(obj.getString("title"), obj.getLong("deadline"), obj.getInt("boot"),
-            studyHttps(obj.optString("link")), obj.getLong("started"), obj.optLong("pausedMs").takeIf { it > 0 })
-    }.getOrNull()?.takeIf { it.remainingSeconds(SystemClock.elapsedRealtime(), boot) > 0 }
-    fun saveRun(run: StudyRun?): Boolean {
+            studyHttps(obj.optString("link")), obj.getLong("started"), obj.optLong("pausedMs").takeIf { it > 0 },
+            obj.optLong("durationMs", minutes * 60_000L).coerceIn(1L, 3_000_000L))
+    }.getOrNull()
+    fun history(): List<StudyRecord> = runCatching {
+        val rows = JSONArray(prefs.getString("history", "[]"))
+        List(minOf(100, rows.length())) { i ->
+            val row = rows.getJSONObject(i)
+            StudyRecord(row.getString("title"), row.getLong("ended"), row.getLong("elapsed"), row.getBoolean("completed"))
+        }
+    }.getOrDefault(emptyList())
+
+    fun saveRun(run: StudyRun?, history: List<StudyRecord>? = null): Boolean {
         val edit = prefs.edit()
+        if (history != null) edit.putString("history", JSONArray().apply {
+            history.take(100).forEach { record ->
+                put(JSONObject().put("title", record.title).put("ended", record.ended)
+                    .put("elapsed", record.elapsed).put("completed", record.completed))
+            }
+        }.toString())
         if (run == null) edit.remove("run")
         else edit.putString("run", JSONObject().put("title", run.title).put("deadline", run.deadline)
             .put("started", run.started).put("boot", run.boot).put("link", run.link.orEmpty())
-            .put("pausedMs", run.pausedMs ?: 0).toString())
+            .put("durationMs", run.durationMs).put("pausedMs", run.pausedMs ?: 0).toString())
         return edit.commit()
     }
 }

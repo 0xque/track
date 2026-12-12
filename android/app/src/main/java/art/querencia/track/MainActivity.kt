@@ -268,6 +268,7 @@ private fun TrackContent(
                     app = app,
                     apps = visible.distinctBy { it.packageName },
                     pins = dock,
+                    syncState = syncState,
                     favorites = {
                         val entries = dock.mapNotNull { pkg -> visible.firstOrNull { it.packageName == pkg } }
                         art.querencia.track.ui.Favorites(
