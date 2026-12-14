@@ -2,7 +2,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import {fileURLToPath,pathToFileURL} from "node:url";
 const here=path.dirname(fileURLToPath(import.meta.url));
-const ASSETS=["worker.js","tracker.mjs","rules.mjs","blocker.mjs","focus-policy.mjs","popup.html","popup.css","popup.js"];
+const ASSETS=["worker.js","tracker.mjs","rules.mjs","blocker.mjs","focus-policy.mjs","popup.html","pulse.css","popup.js","options.html","options.js","protected.html","foreground.mjs","history-import.mjs","tab-protection.mjs","theme.mjs"];
 export function manifestFor(source,target){
   const manifest=structuredClone(source);
   if(target==="chromium")return manifest;
@@ -19,6 +19,11 @@ export async function build(target,root=here){
   const tmp=await fs.mkdtemp(path.join(root,"dist",target+"-"));
   try{
     await Promise.all(ASSETS.map(name=>fs.copyFile(path.join(root,name),path.join(tmp,name))));
+    const vendored=path.join(root,"..","web","src","vendor","querencia");
+    await Promise.all([
+      ["tokens.css","querencia-tokens.css"],["primitives.css","querencia-primitives.css"],
+      ["LICENSE","QUERENCIA-LICENSE"],["UPSTREAM-NOTICE.md","QUERENCIA-NOTICE.md"],
+    ].map(([source,name])=>fs.copyFile(path.join(vendored,source),path.join(tmp,name))));
     await fs.writeFile(path.join(tmp,"manifest.json"),JSON.stringify(manifest,null,2)+"\n");
     await fs.rm(dest,{recursive:true,force:true});
     await fs.rename(tmp,dest);

@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Browser activity · Track Pulse</title>
+  <link rel="stylesheet" href="querencia-tokens.css">
+  <link rel="stylesheet" href="querencia-primitives.css">
+  <link rel="stylesheet" href="pulse.css">
+</head>
+<body>
+<main class="dashboard">
+  <header class="intro"><span class="wordmark">track<span> / </span>pulse</span>
+    <h1>Browser activity</h1>
+    <p>See where your attention goes. Your site and tab activity stays in this browser.</p>
+    <p class="q-status" id="tracking" data-kind="info" role="status"><i aria-hidden="true"></i><span>Loading local activity…</span></p>
+  </header>
+  <div class="toolbar">
+    <div class="q-segments" id="range" role="group" aria-label="Activity period">
+      <button type="button" data-days="today" aria-pressed="true"><span class="q-segment-indicator"></span><span class="q-segment-label">Today</span></button>
+      <button type="button" data-days="7" aria-pressed="false"><span class="q-segment-indicator" hidden></span><span class="q-segment-label">7 days</span></button>
+      <button type="button" data-days="30" aria-pressed="false"><span class="q-segment-indicator" hidden></span><span class="q-segment-label">30 days</span></button>
+    </div>
+    <button class="q-button" data-variant="ghost" id="export" type="button">Export local data</button>
+  </div>
+  <section class="metrics" aria-label="Activity totals">
+    <div class="q-stat"><span>Observed active time</span><strong id="active-time">—</strong><small>Foreground use; idle and uncertain time omitted.</small></div>
+    <div class="q-stat"><span>Imported visits</span><strong id="visit-count">—</strong><small>History count only. No time inferred.</small></div>
+  </section>
+  <section class="q-surface panel" aria-labelledby="breakdown-title">
+    <header><div><h2 id="breakdown-title">Breakdown</h2><p>Totals for the selected period.</p></div>
+      <div class="q-segments" id="breakdown" role="group" aria-label="Breakdown type">
+        <button type="button" data-mode="sites" aria-pressed="true"><span class="q-segment-indicator"></span><span class="q-segment-label">Sites</span></button>
+        <button type="button" data-mode="tabs" aria-pressed="false"><span class="q-segment-indicator" hidden></span><span class="q-segment-label">Tabs</span></button>
+        <button type="button" data-mode="visits" aria-pressed="false"><span class="q-segment-indicator" hidden></span><span class="q-segment-label">Visits</span></button>
+      </div>
+    </header>
+    <div id="empty" class="q-empty"><p>No local activity in this period.</p></div>
+    <div class="table-wrap" id="table-wrap" hidden>
+      <table><thead><tr><th scope="col" id="item-head">Site</th><th scope="col" id="value-head">Active time</th></tr></thead><tbody id="rows"></tbody></table>
+    </div>
+    <p id="limited" hidden>Storage reached its limit. Oldest activity was dropped.</p>
+  </section>
+  <section class="q-surface panel" aria-labelledby="controls-title">
+    <header><div><h2 id="controls-title">Local tracking</h2><p>No Track account required. Stored here for up to 30 days.</p></div></header>
+    <form id="preferences">
+      <label class="q-check"><input type="checkbox" id="enabled"> Measure my active sites and tabs</label>
+      <div class="q-field"><label for="exclude">Exclude sites, one domain per line</label><textarea id="exclude" rows="3" placeholder="bank.example.com"></textarea><small>Adding an exclusion also removes matching records from your local ledger.</small></div>
+      <button class="q-button" data-variant="primary" type="submit">Save privacy settings</button>
+    </form>
+  </section>
+  <section class="q-surface panel" aria-labelledby="history-title">
+    <header><div><h2 id="history-title">Import browsing visits</h2><p>Optional and one-time. Imports hostnames and visit times only, never page addresses or titles. Some browsers may expose synced visits.</p></div></header>
+    <form id="import"><div class="q-field"><label for="import-days">Import window</label><select id="import-days"><option value="7">Last 7 days</option><option value="30">Last 30 days</option></select></div>
+      <button class="q-button" type="submit">Allow and import visits</button></form>
+  </section>
+  <footer class="toolbar privacy-footer"><p aria-live="polite" role="status" id="notice"></p><button class="q-button" data-variant="ghost" type="button" id="erase">Erase local activity…</button></footer>
+  <dialog class="q-dialog" id="erase-dialog">
+    <form method="dialog"><h3>Erase local activity?</h3><p>Removes measured time and imported visits from this browser. It does not delete browser history or data previously sent to Track.</p>
+    <div class="q-dialog-actions"><button class="q-button" data-variant="ghost" value="cancel" autofocus>Cancel</button><button class="q-button" data-variant="primary" value="erase">Erase activity</button></div></form>
+  </dialog>
+</main>
+<script type="module" src="options.js"></script>
+<script type="module" src="theme.mjs"></script></body>
+</html>

@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Track Pulse",
-  "version": "0.6.0",
-  "description": "Opt-in foreground browser activity for your own Track server. No URLs collected.",
+  "version": "0.7.0",
+  "description": "Local foreground activity and optional Track Study Mode protection. No browsing history sent.",
   "permissions": [
     "storage",
     "alarms",
@@ -22,7 +22,12 @@
   },
   "incognito": "not_allowed",
   "optional_permissions": [
-    "tabs"
+    "tabs",
+    "history"
   ],
-  "minimum_chrome_version": "120"
+  "minimum_chrome_version": "120",
+  "options_ui": {
+    "page": "options.html",
+    "open_in_tab": true
+  }
 }
