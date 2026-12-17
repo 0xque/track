@@ -2,6 +2,7 @@
 
 import { ArrowDown, ArrowUp, Eye, EyeOff, SlidersHorizontal } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
+import { Button, Empty, Surface } from "@/vendor/querencia/Primitives";
 
 export type WidgetSpec = {
   id: string;
@@ -83,11 +84,14 @@ export function WidgetBoard({
   };
 
   const byId = new Map(widgets.map((w) => [w.id, w]));
+  const visible = layout.order.filter((id) => !layout.hidden.includes(id));
   const move = (id: string, delta: -1 | 1) => {
     const order = [...layout.order];
+    const visibleIndex = visible.indexOf(id);
+    const neighbor = visible[visibleIndex + delta];
+    if (visibleIndex < 0 || !neighbor) return;
     const from = order.indexOf(id);
-    const to = from + delta;
-    if (from < 0 || to < 0 || to >= order.length) return;
+    const to = order.indexOf(neighbor);
     [order[from], order[to]] = [order[to], order[from]];
     apply({ ...layout, order });
   };
@@ -107,56 +111,62 @@ export function WidgetBoard({
         : [...layout.hidden, id],
     });
 
-  const visible = layout.order.filter((id) => !layout.hidden.includes(id));
-
   return (
-    <section aria-label="Dashboard widgets" className="tk-board">
-      <div className="tk-board-bar">
-        <button
-          type="button"
-          className="tk-button tk-ghost"
+    <section id="today-widgets" tabIndex={-1} aria-labelledby="today-widgets-title" className="tk-board today-board">
+      <div className="tk-board-bar today-board-bar">
+        <div>
+          <h2 id="today-widgets-title">Your widgets</h2>
+          <p>{editing ? "Reorder or hide widgets. Changes save on this browser." : "Keep the information you reach for most in view."}</p>
+        </div>
+        <Button
+          variant={editing ? "primary" : "secondary"}
           aria-pressed={editing}
-          onClick={() => setEditing((v) => !v)}
+          onClick={() => setEditing((value) => !value)}
         >
-          <SlidersHorizontal size={14} strokeWidth={1.5} aria-hidden="true" />
+          <SlidersHorizontal size={15} strokeWidth={1.6} aria-hidden="true" />
           {editing ? "Done" : "Customize"}
-        </button>
-        {editing ? (
-          <div className="tk-presets" role="group" aria-label="Layouts">
-            {presets.map((preset) => (
-              <button
-                key={preset.id}
-                type="button"
-                className="tk-button tk-ghost"
-                onClick={() => apply({ order: preset.order, hidden: preset.hidden })}
-              >
-                {preset.label}
-              </button>
-            ))}
-          </div>
-        ) : null}
+        </Button>
       </div>
 
-      {editing && layout.hidden.length > 0 ? (
-        <div className="tk-hidden-list">
-          <span>Hidden:</span>
-          {layout.hidden.map((id) => (
-            <button key={id} type="button" className="tk-chip" onClick={() => toggle(id)}>
-              <Eye size={12} strokeWidth={1.5} aria-hidden="true" /> {byId.get(id)?.title}
-            </button>
-          ))}
+      {editing ? (
+        <div className="today-layout" role="group" aria-label="Apply a layout preset">
+          <span>Apply a layout</span>
+          <div className="today-layout-actions">
+            {presets.map((preset) => (
+              <Button key={preset.id} size="sm"
+                onClick={() => apply({ order: preset.order, hidden: preset.hidden })}>
+                {preset.label}
+              </Button>
+            ))}
+          </div>
         </div>
       ) : null}
 
+      {editing && layout.hidden.length > 0 ? (
+        <div className="today-layout" role="group" aria-label="Hidden widgets">
+          <span>Show a hidden widget</span>
+          <div className="today-layout-actions">
+            {layout.hidden.map((id) => (
+              <Button key={id} size="sm" variant="ghost" onClick={() => toggle(id)}
+                aria-label={`Show ${byId.get(id)?.title ?? id}`}>
+                <Eye size={14} strokeWidth={1.6} aria-hidden="true" /> {byId.get(id)?.title}
+              </Button>
+            ))}
+          </div>
+        </div>
+      ) : null}
+
+      {visible.length === 0 ? <Empty title="No widgets visible"
+        description={editing ? "Pick a preset or restore a widget above." : "Customize your layout to restore a widget."} /> : null}
+
       <div className="tk-widgets">
-        {visible.map((id) => {
+        {visible.map((id, index) => {
           const widget = byId.get(id);
           if (!widget) return null;
-          const index = layout.order.indexOf(id);
           return (
             <article
               key={id}
-              className="tk-widget"
+              className="today-widget"
               data-wide={widget.wide || undefined}
               data-editing={editing || undefined}
               data-dragging={dragId === id || undefined}
@@ -178,37 +188,35 @@ export function WidgetBoard({
               }}
               onDragEnd={() => setDragId(null)}
             >
-              <header className="tk-widget-head">
-                <h2>{widget.title}</h2>
-                {editing ? (
-                  <div className="tk-widget-tools">
-                    <button
-                      type="button"
+              <Surface title={widget.title} heading="h3" actions={editing ? (
+                  <div className="today-widget-actions">
+                    <Button
+                      size="sm" variant="ghost"
                       aria-label={`Move ${widget.title} earlier`}
                       disabled={index === 0}
                       onClick={() => move(id, -1)}
                     >
-                      <ArrowUp size={14} strokeWidth={1.5} />
-                    </button>
-                    <button
-                      type="button"
+                      <ArrowUp size={15} strokeWidth={1.5} aria-hidden="true" />
+                    </Button>
+                    <Button
+                      size="sm" variant="ghost"
                       aria-label={`Move ${widget.title} later`}
-                      disabled={index === layout.order.length - 1}
+                      disabled={index === visible.length - 1}
                       onClick={() => move(id, 1)}
                     >
-                      <ArrowDown size={14} strokeWidth={1.5} />
-                    </button>
-                    <button
-                      type="button"
+                      <ArrowDown size={15} strokeWidth={1.5} aria-hidden="true" />
+                    </Button>
+                    <Button
+                      size="sm" variant="ghost"
                       aria-label={`Hide ${widget.title}`}
                       onClick={() => toggle(id)}
                     >
-                      <EyeOff size={14} strokeWidth={1.5} />
-                    </button>
+                      <EyeOff size={15} strokeWidth={1.5} aria-hidden="true" />
+                    </Button>
                   </div>
-                ) : null}
-              </header>
-              {widget.content}
+                ) : null}>
+                <div className="today-widget-content">{widget.content}</div>
+              </Surface>
             </article>
           );
         })}

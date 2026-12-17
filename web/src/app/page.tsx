@@ -1,9 +1,11 @@
 import Link from "next/link";
+import { ArrowDown, ArrowUpRight, CalendarDays, Timer } from "lucide-react";
 import { EntityForm } from "@/components/track/entity-form";
 import { FocusTimer } from "@/components/track/focus-timer";
 import { TrendChart } from "@/components/track/charts";
-import { Rise } from "@/components/track/rise";
 import { StatCard } from "@/components/track/stat-card";
+import { Stat } from "@/vendor/querencia/Primitives";
+import "./today.css";
 import {
   WidgetBoard,
   type LayoutPreset,
@@ -40,6 +42,7 @@ export const dynamic = "force-dynamic";
 const num = (value: unknown) => (typeof value === "number" ? value : null);
 
 export default async function CommandCenter() {
+  const today = todayStr();
   const priorities = topPriorities(3);
   const dueToday = tasksDueByToday();
   const exam = nextExam();
@@ -152,7 +155,7 @@ export default async function CommandCenter() {
             {dueToday.slice(0, 6).map((task) => (
               <li key={task.id}>
                 <span>{String(task.title)}</span>
-                <small>{String(task.due) < todayStr() ? "overdue" : "today"}</small>
+                <small>{String(task.due) < today ? "overdue" : "today"}</small>
               </li>
             ))}
           </ul>
@@ -235,7 +238,7 @@ export default async function CommandCenter() {
   ];
 
   // The assistant (brief, then "what are you about to do?") is the first thing you see.
-  const extras = await extraWidgets(todayStr());
+  const extras = await extraWidgets(today);
   // Request-time snapshot; live timer is available from Lock-In.
   // eslint-disable-next-line react-hooks/purity
   widgets.unshift(...nextWidgets(Date.now()));
@@ -257,21 +260,42 @@ export default async function CommandCenter() {
     preset("minimal", "Minimal", ["assistant", "checkin", "priorities", "lock-in", "focus", "exam"]),
   ];
 
+  const overdueCount = dueToday.filter((task) => String(task.due) < today).length;
+  const taskNote = overdueCount > 0
+    ? `${overdueCount} overdue`
+    : `${tasks.open} open overall`;
+
   return (
-    <main className="tk-page" id="main">
-      <header className="tk-page-head">
-        <p className="tk-kicker">{longToday()}</p>
-        <h1>
-          {greeting()}
-          {process.env.TRACK_NAME ? `, ${process.env.TRACK_NAME}` : ""}
-        </h1>
-        <p className="tk-lede">
-          Plan something, do it, record what happened, then improve tomorrow.
-        </p>
+    <main className="tk-page today-workspace" id="main">
+      <header className="today-header">
+        <div className="today-intro">
+          <p className="today-date">
+            <CalendarDays size={14} aria-hidden="true" />
+            <time dateTime={today}>{longToday()}</time>
+          </p>
+          <h1>Today</h1>
+          <p className="today-greeting">
+            {greeting()}{process.env.TRACK_NAME ? `, ${process.env.TRACK_NAME}` : ""}.
+          </p>
+        </div>
+        <div className="today-actions">
+          <a className="q-button" data-variant="ghost" href="#today-widgets">
+            Your widgets <ArrowDown size={15} aria-hidden="true" />
+          </a>
+          <Link className="q-button" data-variant="primary" href="/lock-in">
+            <Timer size={16} aria-hidden="true" /> Open Lock-In
+            <ArrowUpRight size={15} aria-hidden="true" />
+          </Link>
+        </div>
       </header>
-      <Rise className="tk-stack">
-        <WidgetBoard widgets={widgets} presets={presets} />
-      </Rise>
+      <section aria-label="Today at a glance" className="today-brief">
+        <Stat label="Due by today" value={String(dueToday.length)} note={taskNote} />
+        <Stat label="Time in focus" value={`${Math.round(focusToday.minutes)} min`}
+          note={`${focusToday.sessions} logged ${focusToday.sessions === 1 ? "session" : "sessions"}`} />
+        <Stat label="Habits done" value={habits.total ? `${habits.done} / ${habits.total}` : "0"}
+          note={habits.total ? "Tracked today" : "No habits scheduled"} />
+      </section>
+      <WidgetBoard widgets={widgets} presets={presets} />
     </main>
   );
 }

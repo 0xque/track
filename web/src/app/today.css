@@ -1,0 +1,126 @@
+/* Today shares the signed-in Querencia palette and measure, not a second theme. */
+.today-workspace {
+  max-width: var(--container-page);
+  padding: clamp(24px, 4vw, 56px) clamp(16px, 4vw, 48px) var(--space-16);
+}
+.today-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  justify-content: space-between;
+  gap: var(--space-4);
+  margin-block-end: var(--space-6);
+}
+.today-intro { min-width: 0; overflow-wrap: anywhere; }
+.today-header h1 {
+  margin: var(--space-2) 0;
+  color: var(--text-1);
+  font-size: clamp(3rem, 5.6vw, 5.25rem);
+  font-weight: var(--font-weight-semibold);
+  line-height: 1;
+  letter-spacing: -.07em;
+}
+.today-date {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  color: var(--text-3);
+  font: var(--font-size-caption)/var(--line-height-label) var(--font-mono);
+}
+.today-greeting { margin: 0; color: var(--text-2); }
+.today-actions,
+.today-layout-actions,
+.today-widget-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+.today-actions a.q-button { text-decoration: none; min-height: 44px; }
+.today-brief {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-3);
+  margin-block-end: var(--space-8);
+}
+.today-brief .q-stat {
+  min-width: 0;
+  gap: var(--space-1);
+  padding: var(--space-4);
+  box-shadow: none;
+  border: 1px solid var(--line);
+  background: var(--color-surface-section);
+}
+.today-brief .q-stat strong {
+  font-family: var(--font-mono);
+  font-weight: 400;
+  letter-spacing: -.045em;
+  font-size: clamp(1.2rem, 2.6vw, 2rem);
+  overflow-wrap: anywhere;
+}
+.today-board {
+  scroll-margin-top: calc(var(--topbar-height) + var(--space-4));
+  min-width: 0;
+  gap: var(--space-4);
+}
+.today-board-bar {
+  width: 100%;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--line);
+  padding-bottom: var(--space-3);
+}
+.today-board-bar h2 {
+  color: var(--text-1);
+  margin: 0;
+  font-size: var(--font-size-h4);
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: -.025em;
+}
+.today-board-bar p { color: var(--text-2); margin: var(--space-1) 0 0; font-size: var(--font-size-caption); }
+.today-layout {
+  display: grid;
+  gap: var(--space-2);
+  align-items: baseline;
+  padding: var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+}
+.today-layout > span { font-size: var(--font-size-label); color: var(--text-2); }
+.today-layout-actions .q-button { white-space: normal; min-height: 36px; }
+.today-widget { min-width: 0; }
+.today-widget[data-wide] { grid-column: 1 / -1; }
+.today-widget[data-editing] > .q-surface { border-style: dashed; border-color: var(--color-border-control); }
+.today-widget[data-dragging] { opacity: .5; }
+.today-widget > .q-surface {
+  min-height: 100%;
+  grid-auto-rows: min-content;
+  padding: clamp(var(--space-3), 2vw, var(--space-5));
+  border: 1px solid var(--line);
+  background: var(--color-surface-card);
+  box-shadow: none;
+  border-radius: var(--radius-lg);
+}
+.today-widget > .q-surface > header { align-items: center; }
+.today-widget > .q-surface > header h3 { overflow-wrap: anywhere; }
+.today-widget-content { display: grid; gap: var(--space-3); min-width: 0; }
+.today-widget-content :is(.tk-priorities li > span, .tk-list li > span, .tk-timeline li > span) { overflow-wrap: anywhere; min-width: 0; }
+.today-widget-actions .q-button { min-width: 38px; min-height: 38px; }
+@media (max-width: 550px) {
+  .today-header { align-items: start; flex-direction: column; }
+  .today-actions a[data-variant="primary"] svg:last-child { display: none; }
+  .today-brief { grid-template-columns: minmax(0, 1fr); gap: var(--space-2); }
+  .today-brief .q-stat {
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: var(--space-3);
+    padding: var(--space-3);
+    align-items: center;
+  }
+  .today-brief .q-stat strong { grid-area: 1 / 2 / 3; white-space: nowrap; }
+}
+@media (pointer: coarse) {
+  .today-board-bar .q-button,
+  .today-layout-actions .q-button,
+  .today-widget-actions .q-button { min-height: 44px; }
+  .today-widget-actions .q-button { min-width: 44px; }
+}
