@@ -1,4 +1,7 @@
 import Link from "next/link";
+import { Plus } from "lucide-react";
+import type { ReactNode } from "react";
+import { Empty, Surface } from "@/vendor/querencia/Primitives";
 import { calendarHref, type CalendarQuery } from "@/lib/calendar/url";
 import { formatLongDate, formatShortDate, type CalendarItem } from "@/lib/calendar/model";
 import { ItemRow } from "./item-row";
@@ -8,35 +11,41 @@ export function DayAgenda({
   date,
   items,
   query,
-  heading,
+  navigation,
+  selected = false,
 }: {
   date: string;
   items: CalendarItem[];
   query: CalendarQuery;
-  heading?: string;
+  navigation?: ReactNode;
+  selected?: boolean;
 }) {
+  const title = formatLongDate(date);
   return (
-    <section className="cal-agenda" aria-labelledby={`agenda-${date}`}>
-      <header className="cal-agenda-head">
-        <h3 id={`agenda-${date}`}>{heading ?? formatLongDate(date)}</h3>
+    <div className="cal-agenda" role="region" aria-label={`Agenda for ${title}`}>
+      <Surface title={title} description={selected ? "Selected day" : undefined} heading="h2" actions={navigation}>
+        {items.length ? (
+          <ul className="cal-list">
+            {items.map((item) => (
+              <ItemRow key={item.id} item={item} query={query} />
+            ))}
+          </ul>
+        ) : (
+          <Empty
+            title={query.categories.length || query.sources.length ? "No matching items" : "Nothing on this day"}
+            description={query.categories.length || query.sources.length ? "Change the filters to see more." : undefined}
+          />
+        )}
         <Link
           href={calendarHref(query, { date, isNew: true, event: null })}
           prefetch={false}
-          className="tk-button tk-ghost"
+          className="q-button cal-add-day"
+          data-variant="ghost"
         >
-          Add to this day
+          <Plus size={15} aria-hidden="true" /> Add to this day
         </Link>
-      </header>
-      {items.length ? (
-        <ul className="cal-list">
-          {items.map((item) => (
-            <ItemRow key={item.id} item={item} query={query} />
-          ))}
-        </ul>
-      ) : (
-        <p className="tk-empty">Nothing on this day{query.categories.length || query.sources.length ? " with these filters" : ""}.</p>
-      )}
-    </section>
+      </Surface>
+    </div>
   );
 }
 
@@ -88,7 +97,8 @@ export function UpcomingList({
   query: CalendarQuery;
 }) {
   if (!groups.length) {
-    return <p className="tk-empty">Nothing scheduled in the next 30 days.</p>;
+    return <Empty title="Nothing scheduled in the next 30 days"
+      description={query.categories.length || query.sources.length ? "Change the filters to see more." : undefined} />;
   }
   return (
     <div className="cal-upcoming">

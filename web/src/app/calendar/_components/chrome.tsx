@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { ChevronDown, ChevronLeft, ChevronRight, SlidersHorizontal } from "lucide-react";
+import { Status } from "@/vendor/querencia/Primitives";
 import {
   CALENDAR_SOURCES,
   CALENDAR_VIEWS,
@@ -10,79 +12,71 @@ import {
 } from "@/lib/calendar/model";
 import { calendarHref, shiftDate, type CalendarQuery } from "@/lib/calendar/url";
 
-/** Toolbar: view switch, previous, today, next, and the new-event entry. */
-export function CalendarToolbar({
-  query,
-  today,
-  heading,
-}: {
-  query: CalendarQuery;
-  today: string;
-  heading: string;
-}) {
-  const navigable = query.view !== "upcoming";
+export function PeriodNavigation({ query, today }: { query: CalendarQuery; today: string }) {
+  if (query.view === "upcoming") return null;
   return (
-    <div className="cal-toolbar">
-      <div className="cal-nav" role="group" aria-label="Move through the calendar">
-        {navigable ? (
-          <>
-            <Link className="tk-button tk-ghost" href={calendarHref(query, { date: shiftDate(query.view, query.date, -1), event: null, isNew: false })} prefetch={false} aria-label={`Previous ${query.view}`}>
-              ‹
-            </Link>
-            <Link className="tk-button tk-ghost" href={calendarHref(query, { date: today, event: null, isNew: false })} prefetch={false}>
-              Today
-            </Link>
-            <Link className="tk-button tk-ghost" href={calendarHref(query, { date: shiftDate(query.view, query.date, 1), event: null, isNew: false })} prefetch={false} aria-label={`Next ${query.view}`}>
-              ›
-            </Link>
-          </>
-        ) : null}
-        <h2 className="cal-heading" aria-live="polite">
-          {heading}
-        </h2>
-      </div>
-      <div className="cal-views" role="group" aria-label="View">
-        {CALENDAR_VIEWS.map((view) => (
-          <Link
-            key={view}
-            href={calendarHref(query, { view, event: null, isNew: false })}
-            prefetch={false}
-            className="tk-chip"
-            aria-current={view === query.view ? "page" : undefined}
-          >
-            {VIEW_LABELS[view]}
-          </Link>
-        ))}
-      </div>
-      <Link
-        href={calendarHref(query, { isNew: true, event: null })}
-        prefetch={false}
-        className="tk-button tk-primary cal-new"
-      >
-        New event
+    <div className="cal-nav" role="group" aria-label="Move through the calendar">
+      <Link className="q-button" data-variant="ghost" href={calendarHref(query, { date: shiftDate(query.view, query.date, -1), event: null, isNew: false })} prefetch={false} scroll={false} aria-label={`Previous ${query.view}`}>
+        <ChevronLeft size={16} aria-hidden="true" />
+      </Link>
+      <Link className="q-button" href={calendarHref(query, { date: today, event: null, isNew: false })} prefetch={false} scroll={false}>
+        Today
+      </Link>
+      <Link className="q-button" data-variant="ghost" href={calendarHref(query, { date: shiftDate(query.view, query.date, 1), event: null, isNew: false })} prefetch={false} scroll={false} aria-label={`Next ${query.view}`}>
+        <ChevronRight size={16} aria-hidden="true" />
       </Link>
     </div>
   );
 }
 
-/** Two rows of filter chips: where items come from, and what kind they are. */
-export function FilterBar({ query }: { query: CalendarQuery }) {
+export function CalendarControls({ query }: { query: CalendarQuery }) {
+  const activeFilters = query.sources.length + query.categories.length;
   return (
-    <div className="cal-filters">
-      <FilterGroup
-        label="Source"
-        allLabel="All sources"
-        options={CALENDAR_SOURCES.map((source) => ({ value: source, label: SOURCE_LABELS[source] }))}
-        selected={query.sources}
-        hrefFor={(next) => calendarHref({ ...query, sources: next as CalendarSource[], event: null, isNew: false })}
-      />
-      <FilterGroup
-        label="Category"
-        allLabel="All categories"
-        options={EVENT_CATEGORIES.map((category) => ({ value: category, label: category }))}
-        selected={query.categories}
-        hrefFor={(next) => calendarHref({ ...query, categories: next as EventCategory[], event: null, isNew: false })}
-      />
+    <div className="cal-controls">
+      <nav className="cal-views q-segments" aria-label="Calendar view">
+        {CALENDAR_VIEWS.map((view) => (
+          <Link
+            key={view}
+            href={calendarHref(query, { view, event: null, isNew: false })}
+            prefetch={false}
+            className="cal-view"
+            aria-current={view === query.view ? "page" : undefined}
+          >
+            {VIEW_LABELS[view]}
+          </Link>
+        ))}
+      </nav>
+      <details className="cal-filter-details">
+        <summary className="q-button">
+          <SlidersHorizontal size={15} aria-hidden="true" />
+          Filters
+          {activeFilters > 0 ? <Status>{activeFilters} active</Status> : null}
+          <ChevronDown className="cal-filter-caret" size={14} aria-hidden="true" />
+        </summary>
+        <div className="cal-filters">
+          <FilterGroup
+            label="Source"
+            allLabel="All sources"
+            options={CALENDAR_SOURCES.map((source) => ({ value: source, label: SOURCE_LABELS[source] }))}
+            selected={query.sources}
+            hrefFor={(next) => calendarHref({ ...query, sources: next as CalendarSource[], event: null, isNew: false })}
+          />
+          <FilterGroup
+            label="Category"
+            allLabel="All categories"
+            options={EVENT_CATEGORIES.map((category) => ({ value: category, label: category }))}
+            selected={query.categories}
+            hrefFor={(next) => calendarHref({ ...query, categories: next as EventCategory[], event: null, isNew: false })}
+          />
+          {activeFilters > 0 ? (
+            <Link className="q-button cal-clear-filters" data-variant="ghost" href={calendarHref(query, {
+              categories: [], sources: [], event: null, isNew: false,
+            })} scroll={false} prefetch={false}>
+              Clear filters
+            </Link>
+          ) : null}
+        </div>
+      </details>
     </div>
   );
 }
@@ -110,11 +104,13 @@ function FilterGroup({
   return (
     <div className="cal-filter-row" role="group" aria-label={`Filter by ${label.toLowerCase()}`}>
       <span className="cal-filter-label">{label}</span>
-      <div className="tk-chips">
+      <div className="cal-filter-options">
         <Link
           href={hrefFor([])}
           prefetch={false}
-          className="tk-chip"
+          scroll={false}
+          className="q-button cal-chip"
+          data-selected={selected.length === 0 || undefined}
           aria-current={selected.length === 0 ? "true" : undefined}
         >
           {allLabel}
@@ -124,11 +120,13 @@ function FilterGroup({
             key={option.value}
             href={hrefFor(toggle(option.value))}
             prefetch={false}
-            className="tk-chip cal-chip"
+            scroll={false}
+            className="q-button cal-chip"
             data-calcat={label === "Category" ? option.value : undefined}
-            aria-current={selected.includes(option.value) ? "true" : undefined}
+            data-selected={selected.includes(option.value) || undefined}
           >
             {option.label}
+            {selected.includes(option.value) ? <span className="sr-only"> (selected)</span> : null}
           </Link>
         ))}
       </div>

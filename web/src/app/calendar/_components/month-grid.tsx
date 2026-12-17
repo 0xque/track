@@ -12,6 +12,7 @@ export type GridDay = {
   isToday: boolean;
   isSelected: boolean;
   count: number;
+  preview?: string;
   categories: EventCategory[];
   overdue: boolean;
   href: string;
@@ -43,12 +44,15 @@ export function MonthGrid({
     0,
     days.findIndex((day) => day.isSelected),
   );
-  const [focusIndex, setFocusIndex] = useState<number | null>(null);
-  const active = focusIndex ?? selectedIndex;
+  // Keep the roving tab stop tied to the selected date, not the previous
+  // month's cell index. A URL change can replace the grid without remounting it.
+  const selectedDate = days[selectedIndex]?.date;
+  const [roving, setRoving] = useState<{ selectedDate?: string; index: number } | null>(null);
+  const active = roving?.selectedDate === selectedDate ? (roving?.index ?? selectedIndex) : selectedIndex;
 
   function move(index: number) {
     if (index < 0 || index >= CELLS) return;
-    setFocusIndex(index);
+    setRoving({ selectedDate, index });
     cells.current[index]?.focus();
   }
 
@@ -100,18 +104,21 @@ export function MonthGrid({
             aria-label={day.label}
             aria-current={day.isSelected ? "date" : undefined}
             tabIndex={index === active ? 0 : -1}
-            onFocus={() => setFocusIndex(index)}
+            onFocus={() => setRoving({ selectedDate, index })}
             data-index={index}
           >
             <span className="cal-day-number">{day.day}</span>
-            {day.categories.length ? (
-              <span className="cal-dots" aria-hidden="true">
-                {day.categories.slice(0, 4).map((category) => (
-                  <span key={category} className="cal-dot" data-calcat={category} />
-                ))}
+            {day.preview ? <span className="cal-day-preview" aria-hidden="true">{day.preview}</span> : null}
+            {day.count > 0 ? (
+              <span className="cal-day-foot" aria-hidden="true">
+                <span className="cal-dots">
+                  {day.categories.slice(0, 4).map((category) => (
+                    <span key={category} className="cal-dot" data-calcat={category} />
+                  ))}
+                </span>
+                <span className="cal-day-count">{day.count}</span>
               </span>
             ) : null}
-            {day.count > 0 ? <span className="cal-day-count" aria-hidden="true">{day.count}</span> : null}
           </Link>
         ))}
       </div>
