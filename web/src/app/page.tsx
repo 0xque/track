@@ -2,7 +2,6 @@ import Link from "next/link";
 import { EntityForm } from "@/components/track/entity-form";
 import { FocusTimer } from "@/components/track/focus-timer";
 import { TrendChart } from "@/components/track/charts";
-import { Rise } from "@/components/track/rise";
 import { StatCard } from "@/components/track/stat-card";
 import {
   WidgetBoard,
@@ -12,14 +11,21 @@ import {
 import {
   clockTime,
   daysUntil,
-  greeting,
   longToday,
   shortDay,
   todayStr,
 } from "@/lib/dates";
+import { ArrowUpRight, Play } from "lucide-react";
+import { Empty, Stat, Status } from "@/vendor/querencia/Primitives";
+import { getDb } from "@/lib/db";
+import { activeSession } from "@/lib/lock-in/sessions";
+import { Agenda } from "./_overview/agenda";
+import { priorityRows, todayAgenda } from "./_overview/data";
+import { QuickCapture } from "./_overview/quick-capture";
+import "./_overview/overview.css";
 import { getEntity } from "@/lib/entities";
 import { extraWidgets } from "./home-widgets";
-import {nextWidgets} from "./next-widgets";
+import { nextWidgets } from "./next-widgets";
 import {
   activeProjects,
   focusTotals,
@@ -40,11 +46,15 @@ export const dynamic = "force-dynamic";
 const num = (value: unknown) => (typeof value === "number" ? value : null);
 
 export default async function CommandCenter() {
+  const today = todayStr();
+  const now = new Date();
   const priorities = topPriorities(3);
+  const session = activeSession(getDb());
   const dueToday = tasksDueByToday();
   const exam = nextExam();
   const studyToday = studyTotals(1);
-  const study7 = studyTotals(7);
+  const study7 = studyTotals(7, today);
+  const focus7 = focusTotals(7, today);
   const focusToday = focusTotals(1);
   const habits = habitsToday();
   const tasks = taskCounts();
@@ -55,7 +65,12 @@ export default async function CommandCenter() {
   const weakest = [...mastery].sort((a, b) => a.value - b.value)[0];
   const taskEntity = getEntity("tasks");
   const titleField = taskEntity?.fields.filter((f) => f.name === "title") ?? [];
-  const examDays = exam ? daysUntil(String(exam.date)) : null;
+  const examDays = exam ? daysUntil(String(exam.date), today) : null;
+  const agenda = todayAgenda(today, now);
+  const work = priorityRows(priorities, dueToday);
+  const countdown = examDays === null ? "No exam set"
+    : examDays === 0 ? "Today"
+      : `${examDays} ${examDays === 1 ? "day" : "days"}`;
 
   const widgets: WidgetSpec[] = [
     {
@@ -234,11 +249,8 @@ export default async function CommandCenter() {
     },
   ];
 
-  // The assistant (brief, then "what are you about to do?") is the first thing you see.
-  const extras = await extraWidgets(todayStr());
-  // Request-time snapshot; live timer is available from Lock-In.
-  // eslint-disable-next-line react-hooks/purity
-  widgets.unshift(...nextWidgets(Date.now()));
+  const extras = await extraWidgets(today);
+  widgets.unshift(...nextWidgets(now.getTime()));
   widgets.unshift(...extras.filter((w) => w.id === "assistant"));
   widgets.push(...extras.filter((w) => w.id !== "assistant"));
   const ids = widgets.map((w) => w.id);
@@ -258,20 +270,63 @@ export default async function CommandCenter() {
   ];
 
   return (
-    <main className="tk-page" id="main">
-      <header className="tk-page-head">
-        <p className="tk-kicker">{longToday()}</p>
-        <h1>
-          {greeting()}
-          {process.env.TRACK_NAME ? `, ${process.env.TRACK_NAME}` : ""}
-        </h1>
-        <p className="tk-lede">
-          Plan something, do it, record what happened, then improve tomorrow.
-        </p>
+    <main className="tk-page overview" id="main" tabIndex={-1}>
+      <header className="overview-heading">
+        <div>
+          <h1>Today</h1>
+          <time dateTime={today}>{longToday()}</time>
+        </div>
+        <Link className="q-button overview-focus" data-variant="primary" data-size="lg" href="/lock-in#session">
+          <Play size={16} aria-hidden="true" />
+          {session ? "Resume focus" : "Start focus"}
+        </Link>
       </header>
-      <Rise className="tk-stack">
-        <WidgetBoard widgets={widgets} presets={presets} />
-      </Rise>
+      <div className="overview-columns">
+        <section className="overview-work" aria-labelledby="overview-work-heading">
+          <div className="overview-section-head">
+            <h2 id="overview-work-heading">Priorities</h2>
+            <Link href="/plans?tab=tasks">All tasks <ArrowUpRight size={13} aria-hidden="true" /></Link>
+          </div>
+          {work.length ? (
+            <ol role="list" className="overview-priorities">
+              {work.map((task) => {
+                const due = typeof task.due === "string" ? task.due : null;
+                const overdue = due !== null && due < today;
+                return (
+                  <li key={task.id}>
+                    <div>
+                      <strong>{String(task.title)}</strong>
+                      {due && (
+                        <small>
+                          {overdue ? "Overdue · " : "Due "}
+                          <time dateTime={due}>{due === today ? "today" : shortDay(due)}</time>
+                        </small>
+                      )}
+                    </div>
+                    <Status kind={overdue ? "warning" : "info"}>{String(task.status)}</Status>
+                    <span className="overview-priority-level">{String(task.priority)}</span>
+                  </li>
+                );
+              })}
+            </ol>
+          ) : (
+            <Empty title="No open priorities" description="Capture a task below." />
+          )}
+          <QuickCapture />
+        </section>
+        <Agenda entries={agenda.entries} nowTime={agenda.nowTime} today={today} />
+      </div>
+      <section aria-label="Exam and seven-day activity" className="overview-metrics">
+        <div>
+          <Stat label="Next exam" value={countdown} note={exam ? `${exam.name} · ${shortDay(String(exam.date))}` : undefined} />
+          {!exam && <Link href="/study">Add in Study HQ</Link>}
+        </div>
+        <Stat label="Study · 7 days" value={`${study7.minutes} min`}
+          note={study7.accuracy === null ? undefined : `${study7.questions} questions · ${study7.accuracy}% accuracy`} />
+        <Stat label="Focus · 7 days" value={`${Math.round(focus7.minutes)} min`}
+          note={`${focus7.sessions} ${focus7.sessions === 1 ? "session" : "sessions"}`} />
+      </section>
+      <WidgetBoard widgets={widgets} presets={presets} />
     </main>
   );
 }

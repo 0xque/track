@@ -434,3 +434,14 @@
     transition: none;
   }
 }
+
+/* The selected date stays beside its grid on wide screens, in reading order on phones. */
+.cal-month-rail { display: grid; min-width: 0; gap: var(--space-4); }
+.cal-month-rail .cal-agenda { min-width: 0; }
+@media (min-width: 1140px) {
+  .cal-body[data-view="month"] {
+    grid-template-columns: minmax(0, 2.25fr) minmax(236px, 1fr);
+    gap: var(--space-5);
+  }
+  .cal-month-rail { padding-inline-start: var(--space-5); border-inline-start: 1px solid var(--line); }
+}

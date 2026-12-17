@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Bricolage_Grotesque, Schibsted_Grotesk, Spline_Sans_Mono } from "next/font/google";
+import { cookies } from "next/headers";
 import "./globals.css";
 import "@/styles/tokens.css";
 import "@/styles/base.css";
@@ -14,22 +14,7 @@ import "@/styles/life-os.css";
 import "@/vendor/querencia/tokens.css";
 import "@/styles/querencia-workspace.css";
 import { TrackShell } from "@/components/track-shell";
-
-const wordmarkFont = Bricolage_Grotesque({
-  subsets: ["latin"],
-  variable: "--font-wordmark",
-  display: "swap",
-});
-const sansFont = Schibsted_Grotesk({
-  subsets: ["latin"],
-  variable: "--font-ui-sans",
-  display: "swap",
-});
-const monoFont = Spline_Sans_Mono({
-  subsets: ["latin"],
-  variable: "--font-ui-mono",
-  display: "swap",
-});
+import { WORKSPACE_THEME_COOKIE, workspaceTheme } from "@/lib/workspace-theme";
 
 export const metadata: Metadata = {
   title: "Track",
@@ -51,14 +36,16 @@ function sourceLink() {
     : "/track-source.tar.gz";
 }
 
-export default function Layout({ children }: { children: React.ReactNode }) {
+export default async function Layout({ children }: { children: React.ReactNode }) {
+  const theme = workspaceTheme((await cookies()).get(WORKSPACE_THEME_COOKIE)?.value);
   return (
     <html
       lang="en"
-      className={`${wordmarkFont.variable} ${sansFont.variable} ${monoFont.variable} dark`}
+      className={theme === "dark" ? "track-theme dark" : "track-theme"}
+      data-gallery-theme={theme}
     >
       <body>
-        <TrackShell>{children}</TrackShell>
+        <TrackShell initialTheme={theme}>{children}</TrackShell>
         <footer className="track-source-notice">
           <a href={sourceLink()}>Corresponding source (AGPL-3.0)</a>
         </footer>

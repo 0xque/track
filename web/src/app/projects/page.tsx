@@ -50,18 +50,12 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Pro
 
   return (
     <Page
-      kicker="Projects"
+      kicker="Work"
       title="Projects"
-      lede="Your repositories and what is next on each: assistant, TableTap, games and everything else you are building."
+      lede="Find an active project or check what’s waiting in the backlog."
+      actions={<a className="q-button" data-variant="quiet" href="#project-management">Manage projects</a>}
     >
-      <StatGrid>
-        <StatCard label="Active projects" value={statuses.Active ?? 0} />
-        <StatCard label="Ideas" value={statuses.Idea ?? 0} />
-        <StatCard label="Backlog" value={count("Backlog")} />
-        <StatCard label="In progress" value={count("Doing")} />
-      </StatGrid>
-
-      <Panel title="Library" description="Filter, sort and switch layouts. Results come from stored records only.">
+      <Panel appearance="section" title="Library" description="Filter, sort and switch layouts. Results come from stored records only.">
         <LibraryToolbar query={query} facets={facets} />
         <div className="pj-results-head">
           <ViewSwitch query={query} />
@@ -86,8 +80,15 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Pro
         ) : null}
       </Panel>
 
+      <StatGrid>
+        <StatCard label="Active projects" value={statuses.Active ?? 0} />
+        <StatCard label="Ideas" value={statuses.Idea ?? 0} />
+        <StatCard label="Backlog" value={count("Backlog")} />
+        <StatCard label="In progress" value={count("Doing")} />
+      </StatGrid>
+
       <SplitPanels>
-        <Panel title="Backlog by status">
+        <Panel appearance="section" title="Backlog by status">
           <Donut data={backlog} centerLabel="Items" emptyNote="Add backlog items to see the split." />
           {unlinked > 0 ? (
             <p className="tk-more">
@@ -96,7 +97,7 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Pro
             </p>
           ) : null}
         </Panel>
-        <Panel title="Releases" description="Add a backlog item with the kind “Release” to record one.">
+        <Panel appearance="section" title="Releases" description="Add a backlog item with the kind “Release” to record one.">
           <ul className="tk-list">
             {listRows("project_items", { filter: { kind: "Release" }, limit: 5 }).map((item) => (
               <li key={item.id}>
@@ -108,6 +109,7 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Pro
         </Panel>
       </SplitPanels>
 
+      <div id="project-management" tabIndex={-1}>
       <Panel title="Manage" description="Add projects and backlog items, or import an inventory.">
         <details className="tk-add">
           <summary>Add a project</summary>
@@ -129,6 +131,7 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Pro
           ]}
         />
       </Panel>
+      </div>
     </Page>
   );
 }

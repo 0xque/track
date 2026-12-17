@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useState, type KeyboardEvent } from "react";
+import { CornerDownLeft, Search } from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -214,6 +215,7 @@ function PaletteBody({ onDone }: { onDone: () => void }) {
   return (
     <div className="tk-palette-body">
       <div className="tk-palette-field">
+        <Search size={18} strokeWidth={1.6} aria-hidden="true" />
         <input
           type="text"
           role="combobox"
@@ -263,6 +265,7 @@ function PaletteBody({ onDone }: { onDone: () => void }) {
                   >
                     <span className="tk-palette-label">{option.label}</span>
                     <span className="tk-palette-detail">{option.detail}</span>
+                    <CornerDownLeft className="tk-palette-enter" size={14} aria-hidden="true" />
                   </div>
                 );
               })}
@@ -278,7 +281,7 @@ function PaletteBody({ onDone }: { onDone: () => void }) {
   );
 }
 
-export function CommandPalette({ theme }: { theme: "dark" | "light" }) {
+export function CommandPalette() {
   const [open, setOpen] = useState(false);
 
   useEffect(() => {
@@ -294,7 +297,7 @@ export function CommandPalette({ theme }: { theme: "dark" | "light" }) {
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogContent className="tk-palette track-theme q-theme" data-gallery-theme={theme} showCloseButton={false}>
+      <DialogContent className="tk-palette" showCloseButton={false}>
         <DialogTitle className="tk-sr-only">Search and navigate</DialogTitle>
         <DialogDescription className="tk-sr-only">
           Find records, jump to a page, or create something new.

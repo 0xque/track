@@ -45,8 +45,10 @@ export default async function IdeasPage({ searchParams }: { searchParams: Promis
     <Page
       kicker="Work"
       title="Ideas"
-      lede="A vault for things worth remembering: capture fast, sort later, and turn the good ones into projects."
+      lede="Catch ideas quickly. Keep the ones you want to explore or build."
     >
+      <QuickCapture autoFocus={text(raw, "new", 4) === "1"} />
+
       <StatGrid>
         <StatCard label="Inbox" value={counts.Inbox} hint="waiting to be sorted" />
         <StatCard label="Exploring" value={counts.Exploring} />
@@ -54,11 +56,10 @@ export default async function IdeasPage({ searchParams }: { searchParams: Promis
         <StatCard label="Archived" value={counts.archived} />
       </StatGrid>
 
-      <QuickCapture autoFocus={text(raw, "new", 4) === "1"} />
-
       <FilterBar filters={filters} view={view} tags={tags} />
 
       <Panel
+        appearance="section"
         title="Results"
         description={`${matching} ${matching === 1 ? "idea matches" : "ideas match"} the current filters.`}
       >

@@ -1,3 +1,5 @@
+import Link from "next/link";
+import { Plus } from "lucide-react";
 import "@/styles/plans.css";
 import { Page } from "@/components/track/page";
 import { todayStr } from "@/lib/dates";
@@ -20,9 +22,10 @@ export default async function PlansPage({ searchParams }: { searchParams: Promis
 
   return (
     <Page
-      kicker="Plans"
+      kicker="Workspace"
       title="Plans & Goals"
-      lede="Today's work, the task board, goals that roll up from real progress, habits, routines and the week ahead."
+      lede="Set your priorities and see how the work adds up."
+      actions={<Link href="/plans?tab=tasks&new=task" className="q-button" data-variant="primary"><Plus size={16} aria-hidden="true" /> New task</Link>}
     >
       <PlansTabs active={view.tab} />
       <section aria-label={PLANS_TAB_LABELS[view.tab]} className="pl-section">

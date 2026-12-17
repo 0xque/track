@@ -50,12 +50,13 @@ function avgByDay(table: string, column: string, days: number): DayPoint[] {
 export const studyMinutesByDay = (days: number) =>
   sumByDay("study_sessions", "minutes", days);
 
-export function studyTotals(days: number) {
-  const start = addDays(todayStr(), -(days - 1));
+export function studyTotals(days: number, through?: string) {
+  const start = addDays(through ?? todayStr(), -(days - 1));
   const row = one<{ m: number; q: number; c: number }>(
     `SELECT SUM(minutes) AS m, SUM(questions) AS q, SUM(correct) AS c
-     FROM study_sessions WHERE date >= ?`,
+     FROM study_sessions WHERE date >= ? AND date <= COALESCE(?, date)`,
     start,
+    through ?? null,
   );
   const questions = num(row?.q);
   const correct = num(row?.c);
@@ -114,12 +115,13 @@ export function lectureProgress() {
 export const focusMinutesByDay = (days: number) =>
   sumByDay("focus_sessions", "minutes", days);
 
-export function focusTotals(days: number) {
-  const start = addDays(todayStr(), -(days - 1));
+export function focusTotals(days: number, through?: string) {
+  const start = addDays(through ?? todayStr(), -(days - 1));
   const row = one<{ m: number; n: number; d: number }>(
     `SELECT SUM(minutes) AS m, COUNT(*) AS n, SUM(distractions) AS d
-     FROM focus_sessions WHERE date >= ?`,
+     FROM focus_sessions WHERE date >= ? AND date <= COALESCE(?, date)`,
     start,
+    through ?? null,
   );
   return { minutes: num(row?.m), sessions: num(row?.n), distractions: num(row?.d) };
 }
@@ -317,25 +319,27 @@ export function habitsToday() {
 
 export type TimelineItem = { kind: string; text: string; createdAt: string };
 
-export function timelineToday(): TimelineItem[] {
-  const d = todayStr();
-  return all<{ kind: string; text: string; created_at: string }>(
-    `SELECT 'Study' AS kind, subject || ' · ' || CAST(minutes AS INTEGER) || ' min' AS text, created_at
-       FROM study_sessions WHERE date = ?
-     UNION ALL
-     SELECT 'Focus', COALESCE(label, 'Focus') || ' · ' || CAST(minutes AS INTEGER) || ' min', created_at
-       FROM focus_sessions WHERE date = ?
+export function timelineToday({
+  date = todayStr(),
+  sessionsOnly = false,
+}: { readonly date?: string; readonly sessionsOnly?: boolean } = {}): TimelineItem[] {
+  const extraLogs = sessionsOnly ? "" : `
      UNION ALL
      SELECT 'Health', COALESCE(workout, 'Health log'), created_at
        FROM health_logs WHERE date = ?
      UNION ALL
      SELECT 'Journal', COALESCE(win, 'Journal entry'), created_at
-       FROM journal_entries WHERE date = ?
+       FROM journal_entries WHERE date = ?`;
+  return all<{ kind: string; text: string; created_at: string }>(
+    `SELECT 'Study' AS kind, subject || ' · ' || CAST(minutes AS INTEGER) || ' min' AS text, created_at
+       FROM study_sessions WHERE date = ?
+     UNION ALL
+     SELECT 'Focus', COALESCE(label, 'Focus') || ' · ' || CAST(minutes AS INTEGER) || ' min', created_at
+       FROM focus_sessions WHERE date = ?${extraLogs}
      ORDER BY created_at DESC LIMIT 12`,
-    d,
-    d,
-    d,
-    d,
+    date,
+    date,
+    ...(sessionsOnly ? [] : [date, date]),
   ).map((r) => ({ kind: r.kind, text: r.text, createdAt: r.created_at }));
 }
 

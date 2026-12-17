@@ -47,7 +47,7 @@ export default async function PeoplePage({ searchParams }: { searchParams: Searc
 
   return (
     <Page
-      kicker="People"
+      kicker="Personal"
       title="People"
       lede="The people you want to remember: a name, how you know them, and the dates that matter. Nothing here is synced from other accounts."
     >
@@ -58,7 +58,7 @@ export default async function PeoplePage({ searchParams }: { searchParams: Searc
       </StatGrid>
 
       <SplitPanels>
-        <Panel title="Coming up" description={`Birthdays and dates in the next ${UPCOMING_DAYS} days.`}>
+        <Panel appearance="section" title="Coming up" description={`Birthdays and dates in the next ${UPCOMING_DAYS} days.`}>
           <UpcomingDates items={upcoming} />
         </Panel>
         <Panel title="Add a person" description="Only what you choose to enter is stored.">

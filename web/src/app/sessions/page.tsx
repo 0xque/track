@@ -62,7 +62,7 @@ export default async function SessionsPage({ searchParams }: { searchParams: Sea
       </StatGrid>
 
       <SplitPanels>
-        <Panel title="By tool" description="Count of saved records per tool.">
+        <Panel appearance="section" title="By tool" description="Count of saved records per tool.">
           {stats.byTool.length === 0 ? (
             <p className="tk-empty">No sessions yet.</p>
           ) : (
@@ -76,7 +76,7 @@ export default async function SessionsPage({ searchParams }: { searchParams: Sea
             </ul>
           )}
         </Panel>
-        <Panel title="By project" description="The busiest projects, plus sessions with none.">
+        <Panel appearance="section" title="By project" description="The busiest projects, plus sessions with none.">
           {stats.byProject.length === 0 ? (
             <p className="tk-empty">No sessions yet.</p>
           ) : (
@@ -109,7 +109,7 @@ export default async function SessionsPage({ searchParams }: { searchParams: Sea
             Last successful sync across all integrations: {formatWhen(lastSync)}.
           </p>
         </Panel>
-        <Panel title="Most recent" description="The five latest sessions by activity.">
+        <Panel appearance="section" title="Most recent" description="The five latest sessions by activity.">
           {stats.recent.length === 0 ? (
             <p className="tk-empty">Nothing yet.</p>
           ) : (

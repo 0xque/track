@@ -57,7 +57,8 @@ export function CalendarToolbar({
       <Link
         href={calendarHref(query, { isNew: true, event: null })}
         prefetch={false}
-        className="tk-button tk-primary cal-new"
+        className="q-button cal-new"
+        data-variant="primary"
       >
         New event
       </Link>
